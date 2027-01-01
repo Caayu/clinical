@@ -17,9 +17,11 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     const start = Date.now();
-    await page.goto("http://127.0.0.1:47631");
+    await page.goto(
+      "http://127.0.0.1:" + (process.env.CONDUCTOR_PORT || 47631),
+    );
     await page
-      .locator("tbody tr")
+      .locator(".meters strong,tbody tr")
       .first()
       .waitFor({ timeout: 5000 })
       .catch(() => {});
@@ -41,11 +43,11 @@ try {
     await page.waitForTimeout(300);
     console.log(
       await page.locator("h1").textContent(),
-      await page.locator("tbody tr").count(),
+      await page.locator(".meters strong,tbody tr").count(),
     );
   }
   await page.keyboard.press("Control+k");
-  assert.ok(await page.locator(".palette").isVisible());
+  await page.locator(".palette").waitFor();
   await page.keyboard.press("Escape");
   assert.deepEqual(issues, []);
 } finally {

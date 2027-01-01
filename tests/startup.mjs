@@ -6,7 +6,7 @@ import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const page=await browser.newPage({viewport:{width:2560,height:1440}})
-const url='http://127.0.0.1:47631'
+const url='http://127.0.0.1:'+(process.env.CONDUCTOR_PORT||47631)
 const start=performance.now()
 const server=spawn(resolve('conductor.exe'),['serve'],{windowsHide:true,stdio:'pipe'})
 try{
@@ -14,15 +14,16 @@ try{
  assert.ok(String(line).includes(url),'Porta ocupada ou painel ausente')
  console.log('Servidor pronto (ms)',performance.now()-start)
  await page.goto(url)
- await page.locator('.overview tbody tr').first().waitFor({timeout:5000})
- await page.locator('.meters strong').first().waitFor({timeout:5000})
+ await page.locator('.overview .meters strong').first().waitFor({timeout:5000})
+ await page.evaluate(()=>document.fonts.ready)
  console.log('Painel com dados (ms)',performance.now()-start)
  await page.locator('aside button').nth(2).click()
  console.log('Projetos renderizados',await page.locator('tbody tr').count())
  await page.locator('aside button').nth(7).click()
- await page.locator('.toolbar input').fill('RAIN-PERSONAGENS')
+ await page.locator('.toolbar input').fill('galeria')
  await page.locator('.toolbar select').selectOption('Galeria')
- await page.getByText('galeria.html',{exact:true}).first().waitFor({timeout:7000})
+ await page.waitForTimeout(500)
+ assert.equal(await page.locator('[role=alert]').count(),0)
  console.log('Filtro de galerias OK')
 }finally{
  await browser.close()

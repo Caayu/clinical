@@ -1,6 +1,8 @@
-import {demoApi,epoch} from "./demo"
-export const DEMO = location.hash.startsWith("#demo") || document.documentElement.hasAttribute("data-demo")
-export const now = () => DEMO?epoch:Math.floor(Date.now()/1000)
+import { demoApi, epoch } from "./demo";
+export const DEMO =
+  location.hash.startsWith("#demo") ||
+  document.documentElement.hasAttribute("data-demo");
+export const now = () => (DEMO ? epoch : Math.floor(Date.now() / 1000));
 export type Proc = {
   name: string;
   agent: string;
@@ -12,7 +14,9 @@ export type Proc = {
   reads: number;
   writes: number;
 };
-export type Metric = { disk?:number|null; self?:number|null;
+export type Metric = {
+  disk?: number | null;
+  self?: number | null;
   at: number;
   cpu: number | null;
   ram: number;
@@ -37,14 +41,16 @@ export type Lease = {
   ended: number;
   code: number | null;
 };
-export type Live = { pool?:{benchmark:string; interference:Pick<Proc,"name"|"pid">[]};
+export type Live = {
+  pool?: { benchmark: string; interference: Pick<Proc, "name" | "pid">[] };
   history: Metric[];
   processes: Proc[];
   queue: Lease[];
   quiet: boolean;
   index: string;
 };
-export type Project = { availability?:string;
+export type Project = {
+  availability?: string;
   name: string;
   path: string;
   changed: number;
@@ -73,7 +79,13 @@ export type Project = { availability?:string;
     warning: string;
   };
 };
-export type Detail = { pid?:string; objective?:string; decisions?:string; evidence?:string; approval?:string; dependencies?:string;
+export type Detail = {
+  pid?: string;
+  objective?: string;
+  decisions?: string;
+  evidence?: string;
+  approval?: string;
+  dependencies?: string;
   milestone: string;
   next: string;
   tests: string;
@@ -93,7 +105,12 @@ export type Event = {
   sha: string;
   state: string;
 };
-export type Operation = { started?:number; branch?:string; sha?:string; files?:string[];
+export type Operation = {
+  marks?: number[];
+  started?: number;
+  branch?: string;
+  sha?: string;
+  files?: string[];
   id: string;
   project: string;
   owner: string;
@@ -104,7 +121,11 @@ export type Operation = { started?:number; branch?:string; sha?:string; files?:s
   last: Detail | null;
   events?: Event[];
 };
-export type Asset = { bytes?:number|null; op?:string; sha?:string; approval?:string;
+export type Asset = {
+  bytes?: number | null;
+  op?: string;
+  sha?: string;
+  approval?: string;
   path: string;
   project: string;
   kind: string;
@@ -169,7 +190,11 @@ export const bytes = (n: number | null) =>
     ? "—"
     : n >= 2 ** 30
       ? (n / 2 ** 30).toFixed(1) + " GiB"
-      : n>=2**20?(n/2**20).toFixed(1)+" MiB":n>=1024?(n/1024).toFixed(1)+" KiB":n+" B";
+      : n >= 2 ** 20
+        ? (n / 2 ** 20).toFixed(1) + " MiB"
+        : n >= 1024
+          ? (n / 1024).toFixed(1) + " KiB"
+          : n + " B";
 export const cpu = (n: number | null) =>
   n == null ? "—" : (n / 10).toFixed(1) + "%";
 export const tone = (s: string) =>
@@ -183,7 +208,16 @@ export const tone = (s: string) =>
           ? ""
           : "amber";
 export async function api<T>(route: string, payload: object = {}): Promise<T> {
-  if(DEMO){if(location.hash==="#demo-error")throw Error("Conexão indisponível");return structuredClone(demoApi(route,payload as Record<string,string>,location.hash==="#demo-empty")) as T}
+  if (DEMO) {
+    if (location.hash === "#demo-error") throw Error("Conexão indisponível");
+    return structuredClone(
+      demoApi(
+        route,
+        payload as Record<string, string>,
+        location.hash === "#demo-empty",
+      ),
+    ) as T;
+  }
   const r = await fetch("/api/" + route, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Conductor": "1" },

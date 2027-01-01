@@ -17,3 +17,5 @@ dist/
 *.log
 /.cache/
 *.tsbuildinfo
+/review/shots/
+/review/demo.html
