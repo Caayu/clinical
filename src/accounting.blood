@@ -1,7 +1,7 @@
 namespace clinical
 
 priv fn usage_fields() -> str {
-    "workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter event request conversation turn scope epoch sequence baseline semantics timestamp timezone latency context contextLimit actual currency retry phase origin input output read write reasoning tool total native shortWrite longWrite sequenceId latencyMs historical"
+    "workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter event request conversation turn scope epoch sequence priorSequence baseline semantics timestamp timezone latency context contextLimit actual currency retry phase origin input output read write reasoning tool total native shortWrite longWrite sequenceId latencyMs historical"
 }
 
 priv fn usage_note(key:str,source:str,reason:str) needs {Win} {
@@ -20,7 +20,7 @@ priv fn usage_put(body:str) -> str needs {Win} {
           SELECT key FROM json_each(?1) GROUP BY key
           HAVING count(*)>1 OR type NOT IN ('integer','text','real','null') OR length(value)>1024
             OR key GLOB '*[^a-zA-Z]*' OR key='' OR instr(' '||?2||' ',' '||key||' ')=0
-            OR (instr(' input output read write reasoning tool total native shortWrite longWrite sequence latencyMs context contextLimit ',' '||key||' ')>0 AND
+            OR (instr(' input output read write reasoning tool total native shortWrite longWrite sequence priorSequence latencyMs context contextLimit ',' '||key||' ')>0 AND
                  (length(value) NOT BETWEEN 1 AND 15 OR value GLOB '*[^0-9]*')))
           OR (json_extract(?1,'$.actual') IS NOT NULL AND (
             length(?1->>'actual') NOT BETWEEN 1 AND 20 OR (?1->>'actual') GLOB '*[^0-9.]*' OR (?1->>'actual') NOT GLOB '[0-9]*'
@@ -130,8 +130,9 @@ priv fn usage_put(body:str) -> str needs {Win} {
           ?1->>'sequence',coalesce(?1->>'baseline'='zero',0),
           input_all,outp,cr,cw,reasoning,tool,physical,native,shortWrite,longWrite FROM facts RETURNING id
     """,[body.clone(),key.clone(),time.clone(),dims.clone(),issue.clone(),if cumulative {"1"} else {"0"}])
+    // A late high-water mark can change more than the next delta.
     let filter=if cumulative {
-        "id IN (?1,(SELECT b.id FROM usage_raw a JOIN usage_raw b ON b.stream=a.stream AND (b.seq,b.id)>(a.seq,a.id) WHERE a.id=?1 ORDER BY b.seq,b.id LIMIT 1))"
+        "id IN (SELECT b.id FROM usage_raw a JOIN usage_raw b ON b.stream=a.stream AND (b.seq,b.id)>=(a.seq,a.id) WHERE a.id=?1)"
     } else {"id=?1"}
     usage_project(filter,[id])
     "accepted"

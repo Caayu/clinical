@@ -29,11 +29,21 @@ priv fn consume_record(mut run:Intake,line:str) needs {Win} {
     if event=="" {run.ignored+=1;return}
     if event=="malformed" || event=="unsupported" {run.problems+=1;return}
     if run.adapter=="generic" && sql("SELECT json_valid(?1)",[event.clone()])!="1" {run.problems+=1;return}
-    if field(event,"header")=="1" {
+    if run.adapter=="codex" && field(event,"header")=="1" {
+        if sql("SELECT 1 FROM json_each(?1) WHERE type NOT IN ('text','null') OR length(value)>1024 LIMIT 1",[event.clone()])=="1" {run.problems+=1;run.ctx="{}";return}
         run.ctx=sql("SELECT json_patch(?1,?2)",[run.ctx.clone(),event.clone()])
         return
     }
     if run.selection!="{}" {
+        // Preserve a gap marker, never the skipped counters. Filling the gap
+        // with a later full import automatically reprojects its successor.
+        if run.adapter=="codex" && field(event,"kind")=="thread" {
+            run.ctx=sql("SELECT json_set(?1,'$.priorSequence',?2->>'sequence')",[run.ctx.clone(),event.clone()])
+        }
+        if run.adapter=="generic" && (field(event,"kind")=="cumulative" || field(event,"kind")=="thread") {
+            if field(run.selection,"project")!="" {run.problems+=1;return}
+            if field(run.selection,"from")!="" {event=sql("SELECT json_set(?1,'$.baseline','unknown')",[event.clone()])}
+        }
         let selected=sql("""
           SELECT 1 WHERE (nullif(?2->>'provider','') IS NULL OR lower(?1->>'provider')=lower(?2->>'provider')) AND (nullif(?2->>'from','') IS NULL OR unixepoch(?1->>'timestamp','auto')>=cast(?2->>'from' AS INTEGER))
           AND (nullif(?2->>'to','') IS NULL OR unixepoch(?1->>'timestamp','auto')<cast(?2->>'to' AS INTEGER))
@@ -49,7 +59,7 @@ priv fn consume_record(mut run:Intake,line:str) needs {Win} {
           INSERT INTO candidates
           SELECT provider,sid,project,ts,uid,kind,?1->>'model',?1->>'input',?1->>'read',?1->>'output',?1->>'write',CASE semantics WHEN 'exclusive'
             THEN (?1->>'input')+(?1->>'read')+(?1->>'write')+(?1->>'output')
-            WHEN 'inclusive' THEN (?1->>'input')+(?1->>'output') WHEN 'native' THEN ?1->>'native' WHEN 'total' THEN ?1->>'total' END
+            WHEN 'inclusive' THEN (?1->>'input')+(?1->>'output') WHEN 'native' THEN ?1->>'native' WHEN 'total' THEN ?1->>'total' END,?1->>'priorSequence',?1->>'sequence',?1->>'scope',?1->>'epoch',?1->>'baseline'
           FROM projected WHERE uid IS NOT NULL AND ts IS NOT NULL AND provider IS NOT NULL
           ON CONFLICT DO NOTHING RETURNING 'ok'
         """,[event.clone()])
@@ -168,7 +178,7 @@ priv fn read_records(mut run:Intake,path:str) needs {Win,std.sys.Host} {
 
 priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> str needs {Win,std.sys.Host} {
     let run=Intake {adapter:adapter.clone(),profile:profile.clone(),selection:selection.clone(),preview:preview}
-    if preview {exec("PRAGMA temp_store=MEMORY; CREATE TEMP TABLE candidates(provider,sid,project,ts,uid,kind,model,inp,cr,outp,cw,tokens,UNIQUE(provider,uid))")}
+    if preview {exec("PRAGMA temp_store=MEMORY; CREATE TEMP TABLE candidates(provider,sid,project,ts,uid,kind,model,inp,cr,outp,cw,tokens,prior,seq,scope,epoch,baseline,UNIQUE(provider,uid))")}
     let dirs:Vec<str>=[root.clone()]
     while !dirs.is_empty() {
         let dir=dirs.pop() ?? ""
@@ -203,11 +213,18 @@ priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> s
     }
     let detail=if preview {
         let report=sql("""
-          WITH parts AS (SELECT *,CASE WHEN kind IN ('thread','cumulative') THEN max(0,tokens-coalesce(max(tokens) OVER (PARTITION BY provider,sid,kind ORDER BY ts,rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0)) ELSE tokens END AS t FROM candidates)
+          WITH ordered AS (SELECT *,max(seq) OVER w lastseq,max(tokens) OVER w lasttotal,max(inp) OVER w lastinput,max(cr) OVER w lastread,max(outp) OVER w lastout,max(cw) OVER w lastwrite
+          FROM candidates WINDOW w AS (PARTITION BY provider,sid,scope,epoch ORDER BY cast(seq AS INTEGER),ts,rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),
+          parts AS (SELECT *,CASE WHEN prior>coalesce(lastseq,-1) THEN NULL WHEN kind IN ('thread','cumulative') AND ((lastseq IS NULL AND baseline IS NOT 'zero') OR tokens<lasttotal OR seq=lastseq) THEN NULL WHEN kind IN ('thread','cumulative') THEN tokens-coalesce(lasttotal,0) ELSE tokens END AS t,
+          CASE WHEN kind IN ('thread','cumulative') THEN inp-coalesce(lastinput,0) ELSE inp END AS i,
+          CASE WHEN kind IN ('thread','cumulative') THEN outp-coalesce(lastout,0) ELSE outp END AS o,
+          CASE WHEN kind IN ('thread','cumulative') THEN cr-coalesce(lastread,0) ELSE cr END AS r,
+          CASE WHEN kind IN ('thread','cumulative') THEN cw-coalesce(lastwrite,0) ELSE cw END AS w FROM ordered)
           SELECT json_object('first',min(ts),'last',max(ts),'sessions',count(DISTINCT sid),'projects',count(DISTINCT project),
            'projectPaths',json_group_array(DISTINCT project) FILTER(WHERE project IS NOT NULL),
            'byProject',(SELECT json_group_array(json_object('path',project,'tokens',cast(volume AS TEXT))) FROM (SELECT project,sum(t) volume FROM parts GROUP BY project ORDER BY volume DESC)),
-           'candidateTokens',cast((SELECT sum(t) FROM parts) AS TEXT),'today',cast((SELECT sum(t) FROM parts WHERE date(wall(ts),'unixepoch')=date(wall(unixepoch()),'unixepoch')) AS TEXT),'unmapped',cast((SELECT sum(t) FROM parts WHERE project IS NULL) AS TEXT),'models',(SELECT json_group_array(json_object('model',model,'tokens',tokens)) FROM (SELECT model,sum(t) tokens FROM parts GROUP BY model ORDER BY tokens DESC LIMIT 5)),'incomplete',count(*)-count(tokens),
+           'counters',(SELECT json_object('input',sum(i),'read',sum(r),'output',sum(o),'write',sum(w)) FROM parts WHERE t IS NOT NULL),
+           'candidateTokens',cast((SELECT sum(t) FROM parts) AS TEXT),'today',cast((SELECT sum(t) FROM parts WHERE date(wall(ts),'unixepoch')=date(wall(unixepoch()),'unixepoch')) AS TEXT),'unmapped',cast((SELECT sum(t) FROM parts WHERE project IS NULL) AS TEXT),'models',(SELECT json_group_array(json_object('model',model,'tokens',tokens)) FROM (SELECT model,sum(t) tokens FROM parts GROUP BY model ORDER BY tokens DESC LIMIT 5)),'incomplete',count(*)-count(tokens),'unresolved',(SELECT count(*) FROM parts WHERE t IS NULL AND kind IN ('thread','cumulative')),
            'estimatedBytes',count(*)*1024) FROM candidates
         """)
         exec("DROP TABLE candidates")

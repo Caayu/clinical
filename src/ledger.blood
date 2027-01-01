@@ -15,6 +15,7 @@ priv fn usage_init() needs {Win} {
           id INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, ts INTEGER, seen INTEGER, dim INTEGER, meta TEXT,
           stream TEXT, seq INTEGER, base INTEGER, inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER);
         CREATE INDEX IF NOT EXISTS u_stream ON usage_raw(stream,seq,id) WHERE stream IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS u_peak ON usage_raw(stream,total DESC,seq DESC,id DESC) WHERE stream IS NOT NULL;
         CREATE TABLE IF NOT EXISTS usage_notes(id INTEGER PRIMARY KEY,uid TEXT,source TEXT,reason TEXT,seen INTEGER,occurrences INTEGER DEFAULT 1,UNIQUE(uid,source,reason));
         CREATE TABLE IF NOT EXISTS usage_links(session TEXT,at INTEGER,project TEXT,operation TEXT,PRIMARY KEY(session,at)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS usage_edits(id INTEGER PRIMARY KEY,event INTEGER,at INTEGER,dim INTEGER,note TEXT);
@@ -108,14 +109,16 @@ priv fn usage_project(where_sql:str,params:Vec<str>) needs {Win} {
         INSERT INTO usage_facts
         WITH source AS MATERIALIZED (
           SELECT x.*,coalesce((SELECT dim FROM usage_edits WHERE event=x.id ORDER BY id DESC LIMIT 1),x.dim) AS mapped,
-          (SELECT p.id FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id) ORDER BY p.seq DESC,p.id DESC LIMIT 1) AS previous
+          (SELECT p.id FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id) ORDER BY p.total DESC,p.seq DESC,p.id DESC LIMIT 1) AS previous,
+          (SELECT max(p.seq) FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id)) AS prior_seq
           FROM (SELECT * FROM usage_raw WHERE $where_sql) x
         ), delta AS (
           SELECT x.id,x.ts,x.mapped,x.meta,
             CASE WHEN x.meta->>'kind'='compaction' THEN NULL
               WHEN x.meta->>'issue' IS NOT NULL THEN x.meta->>'issue'
               WHEN x.stream IS NOT NULL AND p.id IS NULL AND x.base=0 THEN 'Unknown baseline'
-              WHEN x.stream IS NOT NULL AND p.seq=x.seq THEN 'Ambiguous sequence'
+              WHEN x.stream IS NOT NULL AND cast(x.meta->>'priorSequence' AS INTEGER)>coalesce(x.prior_seq,-1) THEN 'Filtered predecessor'
+              WHEN x.stream IS NOT NULL AND x.prior_seq=x.seq THEN 'Ambiguous sequence'
               WHEN x.inp<p.inp OR x.outp<p.outp OR x.cr<p.cr OR x.cw<p.cw OR x.reasoning<p.reasoning OR x.tool<p.tool OR x.total<p.total OR x.native<p.native OR x.shortWrite<p.shortWrite OR x.longWrite<p.longWrite THEN 'Counter reset without a new epoch'
               WHEN x.total IS NULL THEN 'Incomplete semantics'
               WHEN x.native!=x.total THEN 'Native total mismatch'
