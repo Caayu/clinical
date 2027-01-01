@@ -6,6 +6,8 @@
 
 Written in Blood.
 
+[Website](https://caayu.github.io/clinical/) · [Try the interactive demo](https://caayu.github.io/clinical/demo/) · [Website documentation](website/README.md)
+
 [![Windows CI](https://github.com/Caayu/clinical/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/clinical/actions/workflows/windows.yml)
 ![Blood 0.0.29](https://img.shields.io/badge/Blood-0.0.29-D71935)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-17191D)

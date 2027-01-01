@@ -1,0 +1,8 @@
+{
+  "name": "clinical-lab",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "lighthouse": "13.9.1"
+  }
+}
