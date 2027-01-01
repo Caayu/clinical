@@ -17,6 +17,14 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "scan" => output("${discover(true)}"),
+        "projects" => output(projects(2000)),
+        "root" => {
+            let path=clean(at(a,1))
+            if Win.kind(path)!=2 { return 2 }
+            exec("INSERT OR IGNORE INTO roots VALUES(?1)",[path.clone()])
+            output(roots())
+        },
         "roots" => output(roots()),
         "status" => output(sql("SELECT json_object('version','0.1.0','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
         _ => output("Conductor 0.1.0 | status · roots"),

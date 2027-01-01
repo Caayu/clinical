@@ -1,0 +1,102 @@
+namespace conductor
+
+@derive(std.Json)
+priv struct Revision {
+    branch: str = ""
+    sha: str = ""
+    upstream: str = ""
+    ahead: u64 = 0
+    behind: u64 = 0
+    stash: u64 = 0
+    staged: u64 = 0
+    modified: u64 = 0
+    untracked: u64 = 0
+    conflicts: u64 = 0
+    files: Vec<str> = []
+    refs: Vec<str> = []
+    commits: Vec<str> = []
+    trees: Vec<str> = []
+    repo: str = ""
+    warning: str = ""
+}
+
+priv fn git(path: str,args: Vec<str>) -> str needs { std.sys.Process } {
+    let c = std.sys.command("git.exe")
+    c.args = ["--no-optional-locks","--no-lazy-fetch","-c","core.fsmonitor=false","-c","core.hooksPath=NUL","-c","core.quotePath=false","-c","log.showSignature=false","-C",path.clone()]
+    for arg in args { c.args.push(arg.clone()) }
+    c.timeout_ns = 15_000_000_000
+    let r: Option<std.sys.Output> = try std.sys.Process.run(c)
+    if r is .Some(o) { return o.stdout.clone() }
+    ""
+}
+
+priv fn parse_status(status: str) -> Revision {
+    let g = Revision {}
+    for line in status.lines() {
+        if line.starts_with("# ") {
+            let p = line.split(" ")
+            let v = at(p,2)
+            match at(p,1) {
+                "branch.head" => g.branch = v.clone(),
+                "branch.oid" => g.sha = v.clone(),
+                "branch.upstream" => g.upstream = v.clone(),
+                "branch.ab" => {
+                    g.ahead = num(v.replace("+",""))
+                    g.behind = num(at(p,3).replace("-",""))
+                },
+                "stash" => g.stash = num(v),
+                _ => (),
+            }
+            continue
+        }
+        if line.len()<3 { continue }
+        let parts = line.split(" ")
+        let first = at(parts,0)
+        let skip: u64 = match first { "?" => 1, "u" => 10, "2" => 9, _ => 8 }
+        let name = if parts.len()>skip { std.text.join(parts.slice(skip,parts.len())," ") } else { "" }
+        if hidden(lower(name)) { continue }
+        if first=="?" { g.untracked+=1 }
+        else if first=="u" { g.conflicts+=1 }
+        else if line.len()>3 {
+            if line.byte(2)!='.' { g.staged+=1 }
+            if line.byte(3)!='.' { g.modified+=1 }
+        }
+        if g.files.len()<60 { g.files.push(name.clone()) }
+    }
+    g
+}
+
+priv fn revision(path: str) -> Revision needs { Win, std.sys.Host } {
+    let marker = "$path\\.git"
+    let kind = Win.kind(marker)
+    if kind==0 { return Revision {} }
+    let repo = path.clone()
+    if kind==1 {
+        let link = read_small(marker).trim().replace("/","\\").split("\\.git\\worktrees\\")
+        repo = at(link,0).replace("gitdir: ","")
+        if link.len()!=2 || !allowed(repo) || Win.kind("$repo\\.git\\worktrees\\${at(link,1)}")!=2 {
+            return Revision { warning: "Vínculo inválido ou fora das raízes" }
+        }
+    }
+    let filters = git(path,["config","--name-only","--get-regexp","^filter\\..*\\.(clean|process)$"])
+    if !filters.is_empty() {
+        // Do not let a checkout supply a custom clean/process command.
+        let local = git(path,["config","--local","--name-only","--get-regexp","^filter\\."])
+        if !local.is_empty() { return Revision { warning:"Filtro Git local personalizado" } }
+    }
+    let g = parse_status(git(path,["status","--porcelain=v2","--branch","--show-stash","--ignore-submodules=all","-unormal"]))
+    g.repo=repo.clone()
+    if g.branch.is_empty() { g.warning="Git indisponível ou incompleto"; return g }
+    g.commits=git(path,["log","-4","--format=%h %ct"]).lines()
+    if lower(repo)==lower(path) {
+        g.refs=git(path,["for-each-ref","--count=400","--format=%(refname:short) %(objectname:short) %(upstream:short) %(upstream:track)","refs/heads","refs/remotes"]).lines()
+        for row in git(path,["worktree","list","--porcelain"]).lines() {
+            if row.starts_with("worktree ") { g.trees.push(row[9..row.len()].clone()) }
+        }
+    }
+    g
+}
+test "git status" {
+    let g=parse_status("# branch.head teste\n# branch.ab +3 -1\n? foto nova.png\n1 M. N... 1 2 3 a b x.md\nu UU a b c d e f g h z\n")
+    assert g.ahead==3 && g.behind==1 && g.staged==1 && g.conflicts==1 && g.untracked==1
+}

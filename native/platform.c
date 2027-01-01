@@ -87,3 +87,54 @@ uint64_t cd_birth(DWORD pid){
     CloseHandle(h);
     return ok ? (((uint64_t)t.dwHighDateTime<<32)|t.dwLowDateTime) : 0;
 }
+
+static int wide(const char *s,size_t n,wchar_t *p,int cap){
+    if(!n || memchr(s,0,n)) return 0;
+    int k=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,(int)n,p,cap-1);
+    p[k]=0;
+    return k;
+}
+// Only absolute local paths. Reject alternate streams, ambiguous components
+// and every reparse point, including ancestors of a configured root.
+static DWORD attributes(wchar_t *p) {
+    if(!iswalpha(p[0])||p[1]!=':'||p[2]!='\\'||!p[3]||wcspbrk(p+3,L":/*?")) return 0;
+    wchar_t drive[]={p[0],':','\\',0};
+    if(GetDriveTypeW(drive)!=DRIVE_FIXED) return 0;
+    for(wchar_t *s=p+3;;s++){
+        if(*s && *s!='\\')continue;
+        if(s[-1]=='.'||s[-1]==' '||s[-1]=='\\')return 0;
+        wchar_t c=*s; *s=0;
+        DWORD a=GetFileAttributesW(p);
+        *s=c;
+        if(a==INVALID_FILE_ATTRIBUTES||(a&FILE_ATTRIBUTE_REPARSE_POINT))return 0;
+        if(!c)return a;
+    }
+}
+int cd_kind(const char *s,size_t n){
+    wchar_t p[4096];
+    if(!wide(s,n,p,4096))return 0;
+    DWORD a=attributes(p);
+    return !a?0:(a&FILE_ATTRIBUTE_DIRECTORY)?2:1;
+}
+static uint64_t ticks(FILETIME t){return ((uint64_t)t.dwHighDateTime<<32)|t.dwLowDateTime;}
+static uint64_t epoch(FILETIME t){uint64_t x=ticks(t)/10000000;return x>11644473600ULL?x-11644473600ULL:0;}
+static void utf8(const wchar_t *name,char *s,int size){
+    if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,name,-1,s,size,NULL,NULL))s[0]=0;
+}
+size_t cd_dir(const char *s,size_t n) {
+    wchar_t p[4096]; WIN32_FIND_DATAW d;
+    used=0;
+    if(!wide(s,n,p,4090)||!(attributes(p)&FILE_ATTRIBUTE_DIRECTORY))return 0;
+    wcscat(p,L"\\*");
+    HANDLE h=FindFirstFileExW(p,FindExInfoBasic,&d,FindExSearchNameMatch,NULL,FIND_FIRST_EX_LARGE_FETCH);
+    if(h==INVALID_HANDLE_VALUE)return 0;
+    do{
+        if(d.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT || !wcscmp(d.cFileName,L".")||!wcscmp(d.cFileName,L".."))continue;
+        char name[1100];utf8(d.cFileName,name,sizeof(name));
+        if(name[0]&&!strpbrk(name,"\t\r\n"))
+            append("%s\t%c\t%llu\t%llu\n",name,d.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY?'d':'f',
+                ((uint64_t)d.nFileSizeHigh<<32)|d.nFileSizeLow,epoch(d.ftLastWriteTime));
+    }while(FindNextFileW(h,&d));
+    FindClose(h);return used;
+}
+

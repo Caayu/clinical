@@ -1,6 +1,8 @@
 namespace conductor
 
 priv extern service Win {
+    fn dir(path: [u8]) -> u64 = "cd_dir"
+    fn kind(path: [u8]) -> i32 = "cd_kind"
     fn open() = "cd_open"
     fn close() = "cd_close"
     fn sql(query: [u8], args: [u8]) -> u64 = "cd_sql"
@@ -54,7 +56,7 @@ priv fn init() needs { Win, std.sys.Env } {
     }
 }
 priv fn default_root() -> str needs { std.sys.Env } {
-    std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects")
+    std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects").replace("/","\\")
 }
 priv fn setting(key: str, fallback: str) -> str needs { Win } {
     sql("SELECT coalesce((SELECT value FROM settings WHERE key=?1),?2)", [key.clone(),fallback.clone()])
