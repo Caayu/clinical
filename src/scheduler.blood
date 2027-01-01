@@ -3,10 +3,14 @@ namespace conductor
 // All calls to advance are inside the same BEGIN IMMEDIATE as the mutation.
 priv fn advance() needs { Win } {
     exec("UPDATE leases SET state='expired',ended=unixepoch(),reason='TTL' WHERE state IN ('active','queued') AND expires<=unixepoch()")
-    let live=sql("SELECT json_group_array(json_array(cast(id as text),cast(pid as text),birth)) FROM leases WHERE pid>0 AND state IN ('active','queued')")
+    let live=sql("SELECT json_group_array(json_array(cast(id as text),cast(pid as text),birth,coalesce(cast(child as text),''),coalesce(child_birth,''))) FROM leases WHERE pid>0 AND state IN ('active','queued')")
     for row in std.json.decode<Vec<Vec<str>>>(live) ?? [] {
         let pid=num(row[1]).to_u32()
         if "${Win.birth(pid)}"!=row[2] {
+            if row[3]!="" && "${Win.birth(num(row[3]).to_u32())}"==row[4] {
+                exec("UPDATE leases SET reason='Filho ainda em execução' WHERE id=?1",[row[0].clone()])
+                continue
+            }
             exec("UPDATE leases SET state='abandoned',ended=unixepoch(),reason='Processo encerrado' WHERE id=?1",[row[0].clone()])
         }
     }
@@ -78,6 +82,8 @@ priv fn execute(program: str,args: Vec<str>,id: str,owner: str) -> u8 needs { Wi
     let options=std.sys.SpawnOptions {stdin:.Inherit, stdout:.Inherit, stderr:.Inherit, own_group:false,reset_sigpipe:false}
     let spawned: Option<std.sys.IoChild> = try std.sys.spawn_io(c,options)
     let .Some(child)=move spawned else { return 127 }
+    let child_pid=child.pid()
+    exec("UPDATE leases SET child=?1,child_birth=?2 WHERE id=?3",["$child_pid","${Win.birth(child_pid)}",id.clone()])
     let tick=0u64
     loop {
         let state=child.try_wait() ?? .Some(.Unknown)

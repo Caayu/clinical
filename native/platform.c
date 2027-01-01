@@ -82,9 +82,9 @@ size_t cd_sql(const char *sql,size_t len,const char *args,size_t size) {
 uint32_t cd_pid(void){return GetCurrentProcessId();}
 uint64_t cd_birth(DWORD pid){
     FILETIME t,e,k,u;
-    HANDLE h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    HANDLE h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid);
     if(!h) return 0;
-    int ok=GetProcessTimes(h,&t,&e,&k,&u);
+    int ok=WaitForSingleObject(h,0)==WAIT_TIMEOUT && GetProcessTimes(h,&t,&e,&k,&u);
     CloseHandle(h);
     return ok ? (((uint64_t)t.dwHighDateTime<<32)|t.dwLowDateTime) : 0;
 }
