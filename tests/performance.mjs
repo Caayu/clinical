@@ -6,7 +6,7 @@ const base=`http://127.0.0.1:${process.env.CLINICAL_PORT||47631}`
 const stats=(times)=>{times.sort((a,b)=>a-b);return {median:times[Math.floor(times.length/2)].toFixed(2),p95:times[Math.ceil(times.length*.95)-1].toFixed(2)}}
 const db=new DatabaseSync(join(process.env.CLINICAL_HOME||join(process.env.LOCALAPPDATA,'Clinical'),'clinical.sqlite'),{readOnly:true})
 console.log(db.prepare("select (select count(*) from projects) projects,(select count(*) from artifacts) artifacts,(select count(*) from operations) operations,(select count(*) from samples) samples").get())
-for(const route of ['live','projects','operations','settings','artifacts','catalog','mcp']){
+for(const route of ['live','activity','projects','operations','settings','artifacts','catalog','mcp']){
  const times=[]
  let size=0
  for(let i=0;i<31;i++){

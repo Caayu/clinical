@@ -10,7 +10,29 @@ import assert from 'node:assert/strict'
 const [action='status',id='hour',length='60',port='47645']=process.argv.slice(2)
 assert.match(id,/^[a-z0-9-]{1,30}$/)
 const home=resolve('.local','soak-'+id),status=join(home,'status.json'),stop=join(home,'stop')
-if(action==='status'){console.log(readFileSync(status,'utf8'));process.exit()}
+// A power loss can truncate the last status file. Keep the append-only trace readable.
+if(action==='status'||action==='summary'){
+ const parse=text=>{try{return JSON.parse(text)}catch{return null}}
+ const log=join(home,'trace.jsonl')
+ const trace=existsSync(log)?readFileSync(log,'utf8').split('\n').map(parse).filter(Boolean):[]
+ const saved=existsSync(status)?parse(readFileSync(status,'utf8')):null
+ const state=saved??trace.at(-1)
+ if(!state)throw Error('No valid status or trace for this run')
+ if(!saved||state.phase==='running'&&Date.now()-Date.parse(state.updated)>180000)state.phase='stale'
+ if(!saved)state.recoveredFromTrace=true
+ if(action==='summary'){
+  const stats=series=>{
+   const a=series.filter(Number.isFinite).toSorted((x,y)=>x-y)
+   if(!a.length)return null
+   return {min:a[0],p50:a[Math.ceil(.50*a.length)-1],p95:a[Math.ceil(.95*a.length)-1],max:a.at(-1)}
+  }
+  state.trace={points:trace.length,elapsedMinutes:+((Date.parse(state.updated)||state.at)-Date.parse(state.start))/60000,
+    dbFirst:trace[0]?.dbBytes,dbLast:trace.at(-1)?.dbBytes,
+    ...Object.fromEntries(['liveMs','searchMs','cpuPct','ramMiB','handles','threads'].map(k=>[k,stats(trace.map(x=>x[k]??x.native?.[k]))]))}
+ }
+ console.log(JSON.stringify(state,null,2))
+ process.exit()
+}
 if(action==='stop'){assert.ok(existsSync(status));writeFileSync(stop,'stop');process.exit()}
 assert.equal(action,'run')
 assert.ok(Number(length)>0 && Number(length)<=1440 && Number(port)>=1024 && Number(port)<65536)
@@ -19,14 +41,14 @@ mkdirSync(home)
 const root=join(home,'workspace'),project=join(root,'Quartz'),exe=join(home,'clinical.exe'),file=join(home,'clinical.sqlite')
 mkdirSync(project,{recursive:true})
 writeFileSync(join(project,'package.json'),'{}')
-copyFileSync('clinical.exe',exe)
+copyFileSync(resolve(process.argv[6]||'clinical.exe'),exe)
 cpSync('ui/dist',join(home,'ui/dist'),{recursive:true})
 const env={...process.env,CLINICAL_ROOT:root,CLINICAL_HOME:home,CLINICAL_PORT:port,USERPROFILE:home,LOCALAPPDATA:home,CLAUDE_CONFIG_DIR:home,CODEX_HOME:home,GEMINI_CLI_HOME:home}
 const run=(args,input)=>execFileSync(exe,args,{env,windowsHide:true,encoding:'utf8',input,timeout:15000}).trim()
 const state={id,version:JSON.parse(run(['status'])).version,start:new Date().toISOString(),minutes:+length,pid:process.pid,port:+port,phase:'running',cycles:0,errors:0,restarts:0,recoveryMs:[],expected:0,lost:0}
 const db=new DatabaseSync(file,{readOnly:true,timeout:3000})
 const base='http://127.0.0.1:'+port
-const write=()=>{writeFileSync(status+'.new',JSON.stringify({...state,updated:new Date().toISOString()},null,2));renameSync(status+'.new',status)}
+const write=()=>{writeFileSync(status+'.new',JSON.stringify({...state,updated:new Date().toISOString()},null,2),{flush:true});renameSync(status+'.new',status)}
 const api=async(route,args={})=>{
  const start=performance.now()
  const res=await fetch(base+'/api/'+route,{method:'POST',headers:{Origin:base,'X-Clinical':'1'},body:JSON.stringify(args),signal:AbortSignal.timeout(7000)})
@@ -74,7 +96,7 @@ function snapshot(){
  state.dbBytes=['','-wal'].reduce((n,s)=>n+(existsSync(file+s)?statSync(file+s).size:0),0)
  state.samples=db.prepare('SELECT count(*) n FROM samples').get().n
  state.lost=Math.max(0,state.expected-db.prepare("SELECT count(*) n FROM signals WHERE event LIKE 'step-%'").get().n)
- appendFileSync(join(home,'trace.jsonl'),JSON.stringify({...state,at:now})+'\n')
+ appendFileSync(join(home,'trace.jsonl'),JSON.stringify({...state,at:now})+'\n',{flush:true})
  prev=current;last=now
 }
 write()

@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {performance} from 'node:perf_hooks'
-const root=mkdtempSync(join(tmpdir(),'Clinical-escala-'))
+const root=mkdtempSync(join(tmpdir(),'Clinical-scale-'))
 const env={...process.env,CLINICAL_HOME:root,CLINICAL_ROOT:root,CLINICAL_PORT:process.env.CLINICAL_PORT||'47637',USERPROFILE:root}
 const exe=resolve('clinical.exe')
 execFileSync(exe,['status'],{env})

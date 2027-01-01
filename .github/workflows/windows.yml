@@ -63,4 +63,6 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node tests/registry.mjs
           if ($LASTEXITCODE) { exit 1 }
+          node tests/recovery.mjs
+          if ($LASTEXITCODE) { exit 1 }
           node tests/sessions.mjs

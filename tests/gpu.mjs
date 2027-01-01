@@ -11,7 +11,7 @@ const home=mkdtempSync(join(tmpdir(),'Clinical GPU '))
 const env={...process.env,CLINICAL_HOME:home,CLINICAL_ROOT:home}
 const run=promisify(execFile)
 const tasks=[]
-const exe=resolve('clinical.exe')
+const exe=resolve(process.argv[2]||'clinical.exe')
 async function own(){
  const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--use-angle=d3d11','--autoplay-policy=no-user-gesture-required']})
  const page=await browser.newPage()
