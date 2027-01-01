@@ -206,8 +206,14 @@ try {
   await p.keyboard.press("Escape");
   await p.getByRole("button", { name: "Reserve", exact: true }).click();
   await p.getByText("Confirm", { exact: true }).click();
-  for (let i = 1; i <= 9; i++) {
-    await p.locator("aside button").nth(i===9?10:i).click();
+  for (let i = 1; i <= 10; i++) {
+    await p.locator("aside button").nth(i).click();
+    if (i === 9) {
+      await p.locator(".usage .u-hit").first().waitFor();
+      const views = p.getByRole("navigation", { name: "Usage views" });
+      await views.getByRole("button", { name: "Calendar", exact: true }).click();
+      await views.getByRole("button", { name: "Overview", exact: true }).click();
+    }
     if (i === 3) {
       await p.locator(".timeline button").first().click();
       await p.locator("dialog").waitFor();
