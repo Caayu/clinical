@@ -1,0 +1,21 @@
+name: Propor uma melhoria
+description: Explique o caso de uso e como avaliar o resultado.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual tarefa está difícil hoje?
+      description: Descreva o fluxo atual sem incluir dados pessoais ou de projetos privados.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como o Conductor poderia ajudar?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Como saberemos que a melhoria funciona?
+      description: Dê um exemplo de comportamento verificável.
