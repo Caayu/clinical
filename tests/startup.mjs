@@ -21,8 +21,10 @@ try{
  console.log('Projetos renderizados',await page.locator('tbody tr').count())
  await page.locator('aside button').nth(7).click()
  await page.locator('.toolbar input').fill('galeria')
- await page.locator('.toolbar select').selectOption('Galeria')
- await page.waitForTimeout(500)
+ const result=page.waitForResponse(r=>r.url().endsWith('/api/catalog')&&r.request().postDataJSON().kind==='Galeria',{timeout:7000})
+ await page.getByLabel('Filtro',{exact:true}).selectOption('Galeria')
+ const response=await result
+ assert.ok(response.ok()&&Array.isArray(await response.json()))
  assert.equal(await page.locator('[role=alert]').count(),0)
  console.log('Filtro de galerias OK')
 }finally{

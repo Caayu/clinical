@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; connect-src 'none'; form-action 'none'">
+<title>Conductor · Avaliação visual</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090909;color:#e3e1dd;font:14px/1.4 Consolas,monospace;color-scheme:dark}
+header,footer,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,nav,footer{padding:12px 20px;border-bottom:1px solid #343330}
+strong{color:white;font-size:18px}em,a{color:#d1bc8c;font-style:normal}b{color:#ff576b}
+button,a,select,textarea{padding:8px 10px;border:1px solid #484642;background:#171716;border-radius:3px;font:inherit}
+button,a,select{cursor:pointer}button:hover,a:hover{background:#2a2826}button[aria-pressed=true]{background:#762132;color:white;border-color:#ff5265}
+:focus-visible{outline:2px solid #d1bc8c}.end{margin-left:auto}
+main{display:flex;align-items:flex-start;gap:8px;overflow:auto;height:calc(100dvh - 208px);min-height:340px;background:#0e0e0e;padding:12px}
+figure{margin:0;min-width:0;flex:1}img{display:block;width:100%;cursor:zoom-in}figcaption{background:#22201f;padding:5px 10px;color:#d1bc8c}
+.native figure{flex:none}.native img{width:auto;cursor:zoom-out}
+footer{border-top:1px solid #343330}textarea{resize:vertical;flex:1;min-width:240px}#status{color:#d1bc8c}
+@media(max-width:980px){main{display:block;height:60vh}figure{margin-bottom:18px}}
+</style>
+<header><strong><b>///</b> Conductor</strong> <span>0.2.0-rc.1 · Avaliação visual</span><em>Dados fictícios</em>
+<a href="demo.html" class="end" target="_blank" rel="noopener">Demo offline ↗</a>
+<span id="count"></span><button id="download">Exportar JSON</button></header>
+<nav>
+<button id="prev" aria-label="Anterior">←</button>
+<select id="piece" aria-label="Componente"></select>
+<button id="next" aria-label="Próximo">→</button>
+<select id="resolution" aria-label="Resolução"><option value="2560">2560 × 1440</option><option value="1920">1920 × 1080</option><option value="1366">1366 × 768</option></select>
+<select id="mode" aria-label="Comparação"><option value="both">Lado a lado</option><option value="b">Candidata</option><option value="a">Anterior</option></select>
+<button id="zoom">Ampliar 1:1</button>
+<span class="end" id="status" role="status"></span>
+</nav>
+<main></main>
+<footer><div class="row" id="choices"></div><textarea id="notes" aria-label="Comentário" placeholder="Comentário local sobre esta tela e resolução" rows="2"></textarea></footer>
+<script>
+const names=['Mission Control','Agentes','Projetos','Operações','Worktrees','Recursos','Fila','Artefatos','MCP','Configurações']
+const extras={pulse:'Pulso · leitura',drawer:'Inspeção de operação',events:'Eventos e checkpoints',board:'Kanban',tree:'Relações',palette:'Paleta',compare:'Divisor A/B',pair:'Imagens em paralelo',editor:'Nova operação',empty:'Estado vazio',error:'Falha de conexão',brand:'Logotipo e ícone',social:'Imagem social',readme:'README renderizado'}
+const choices=['Pendente','Aprovar','Solicitar refinamento','Reprovar']
+const el=id=>document.getElementById(id)
+const piece=el('piece'),res=el('resolution'),mode=el('mode'),area=document.querySelector('main')
+const key='conductor.review.0.2.0-rc.1'
+const ratings={}
+for(const [index,name] of names.entries()){
+ piece.add(new Option(name,String(index)))
+ for(const opt of res.options)ratings[index+'-'+opt.value]={name,width:+opt.value,state:choices[0],comment:''}
+}
+for(const [id,name] of Object.entries(extras)){
+ piece.add(new Option(name,id))
+ ratings[id]={name,state:choices[0],comment:''}
+}
+let warning=''
+try{
+ const data=JSON.parse(localStorage.getItem(key)||'{}')
+ for(const [id,item] of Object.entries(ratings))if(choices.includes(data[id]?.state)&&typeof data[id]?.comment==='string')Object.assign(item,{state:data[id].state,comment:data[id].comment})
+}catch{warning=' · Memória temporária'}
+const record=()=>ratings[extras[piece.value]?piece.value:piece.value+'-'+res.value]
+function update(){
+ el('count').textContent=Object.values(ratings).filter(x=>x.state==='Pendente').length+' pendentes'
+ el('status').textContent=record().state+warning
+ Array.from(el('choices').children).forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===record().state)))
+}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(ratings))}catch{warning=' · Exporte antes de fechar'}
+ update()
+}
+function render(){
+ const x=piece.value,extra=extras[x]
+ res.disabled=mode.disabled=!!extra
+ area.replaceChildren()
+ area.scrollTo(0,0)
+ for(const v of extra?['x']:mode.value==='both'?['a','b']:[mode.value]){
+  const f=document.createElement('figure'),label=document.createElement('figcaption'),image=new Image()
+  image.alt=record().name
+  image.src='shots/'+(extra?'x-'+x:res.value+'-'+v+'-'+x)+'.png'
+  image.onload=()=>label.textContent=(v==='a'?'Antes · 0.1.0':'Candidata · 0.2.0-rc.1')+'   /   '+image.naturalWidth+' × '+image.naturalHeight
+  image.onerror=()=>label.textContent='Captura ausente. Execute scripts/review.ps1.'
+  image.onclick=()=>el('zoom').click()
+  f.append(label,image);area.append(f)
+ }
+ el('notes').value=record().comment
+ update()
+}
+for(const state of choices){const b=document.createElement('button');b.textContent=state;b.onclick=()=>{record().state=state;save()};el('choices').append(b)}
+el('notes').oninput=e=>{record().comment=e.target.value;save()}
+el('zoom').onclick=e=>e.target.textContent=area.classList.toggle('native')?'Ajustar à tela':'Ampliar 1:1'
+const turn=n=>{piece.selectedIndex=(piece.selectedIndex+n+piece.length)%piece.length;render()}
+el('next').onclick=()=>turn(1)
+el('prev').onclick=()=>turn(-1)
+for(const node of [piece,res,mode])node.onchange=render
+document.onkeydown=e=>{if(!['TEXTAREA','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();turn(e.key==='ArrowLeft'?-1:1)}}
+el('download').onclick=()=>{
+ const link=document.createElement('a')
+ link.download='conductor-review.json'
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({version:'0.2.0-rc.1',ratings},null,2)],{type:'application/json'}))
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+render()
+</script></html>
