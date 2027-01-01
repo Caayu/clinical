@@ -106,6 +106,28 @@ if(process.env.TEST_HTTP==='1'){
   assert.ok(cli('artifacts').some(a=>a.path.endsWith('GALERIA.html')))
   assert.equal(cli('projects').find(p=>p.path===tree).scanned,old)
   assert.ok((await (await post('preview',{path:join(repo,'GALERIA.html')})).json()).error)
+  const {chromium}=await import('../ui/node_modules/playwright/index.mjs')
+  const browser=await chromium.launch({channel:'chrome',headless:true})
+  try{
+    const page=await browser.newPage()
+    page.setDefaultTimeout(6000)
+    await page.goto(base)
+    await page.getByText('Nova operação').click()
+    await page.locator('input[name=id]').fill('UI-001')
+    await page.locator('input[name=milestone]').fill('Primeiro marco')
+    await page.locator('form button').click()
+    await page.getByText('UI-001').first().click()
+    await page.getByText('Primeiro marco',{exact:true}).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByText('Reservar',{exact:true}).click()
+    await page.locator('form button').click()
+    await page.getByText('Solicitação registrada').waitFor()
+    await page.locator('aside button').nth(6).click()
+    await page.getByText('Liberar',{exact:true}).click()
+    await page.getByText('Cancelada',{exact:true}).first().waitFor()
+    assert.equal(cli('queue').find(q=>q.owner==='panel').state,'cancelled')
+    console.log('Fluxos UI de operação, checkpoint e reserva OK')
+  }finally{await browser.close()}
   console.log('HTTP, origem, escrita, watcher incremental e bloqueio de HTML OK')
  }finally{server.kill()}
 }

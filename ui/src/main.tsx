@@ -1,4 +1,4 @@
-import React, { useState, useEffect, ReactNode, useMemo } from "react";
+import React, { useState, useEffect, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -15,14 +15,11 @@ import {
   Plus,
   ArrowUpRight,
   ChevronRight,
-  ChevronDown,
   GitBranch,
   Terminal,
   TriangleAlert,
-  PanelRightClose,
   Copy,
   Check,
-  Clock3,
   Command,
   Menu,
   Pause,
@@ -33,21 +30,15 @@ import {
   File,
   SquareTerminal,
   Radio,
-  Database,
   MemoryStick,
   Gpu,
   HardDrive,
-  Filter,
   LayoutList,
   Columns3,
   X,
   RefreshCw,
   Eye,
-  LoaderCircle,
-  CircleDot,
   ArrowDownUp,
-  Braces,
-  Star,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/latin-400.css";
@@ -70,7 +61,6 @@ import {
   Operation,
   Proc,
   Project,
-  Lease,
   Detail,
 } from "./data";
 const labels = [
@@ -538,6 +528,10 @@ function App() {
             Origem: "Processo observado",
             "Estado da sessão": "Desconhecido",
             Início: time(p.start),
+            Duração: p.start
+              ? Math.max(0, Math.round((Date.now() / 1000 - p.start) / 60)) +
+                " min"
+              : "—",
             CPU: cpu(p.cpu),
             RAM: bytes(p.ram || null),
             "Leitura de E/S": bytes(p.reads || null),
@@ -627,7 +621,11 @@ function App() {
             data={{
               Projeto: o.project,
               Origem:
-                o.origin === "report" ? "Reportado" : o.origin + " · inferida",
+                o.origin === "report"
+                  ? "Reportado"
+                  : o.origin === "import"
+                    ? "Importado"
+                    : o.origin + " · inferida",
               Responsável: o.owner,
               Atualização: time(o.updated),
               ...detailRows(o.last),
@@ -793,6 +791,12 @@ function App() {
       "Projetos com conflitos Git",
       4,
       "pendentes",
+    ],
+    [
+      stopped.filter((o) => pending.some((p) => p.path === o.project)).length,
+      "Operações paradas com alterações locais",
+      3,
+      "atenção",
     ],
     [pending.length, "Projetos com alterações locais", 2, "pendentes"],
     [external.length, "Processos Godot ou Blender", 5, "externos"],

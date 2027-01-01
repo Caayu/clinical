@@ -31,8 +31,18 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
             if tick==0 || tick%60==0 || !dirty.is_empty() || roots()!=cached("roots","") {
                 cache("index","busy")
                 if roots()!=cached("roots","") {dirty.clear();cache("roots",roots())}
-                let _=discover(false,dirty)
-                dirty.clear()
+                if dirty.is_empty() {
+                    let _=discover(false)
+                } else {
+                    let ready: Vec<str>=[]
+                    let postponed: Vec<str>=[]
+                    for p in dirty {
+                        let pending=sql("SELECT 1 FROM projects WHERE path=?1 AND unixepoch()-scanned<CASE WHEN (info->>'files')>30000 THEN 90 WHEN (info->>'files')>2000 THEN 35 ELSE 6 END",[p.clone()])
+                        if pending=="1" || quiet() { postponed.push(p.clone()) } else {ready.push(p.clone())}
+                    }
+                    if !ready.is_empty() {let _=discover(false,ready)}
+                    dirty=move postponed
+                }
                 cache("index","idle")
             }
             if tick%120==0 {

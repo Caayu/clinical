@@ -108,8 +108,9 @@ priv fn index_project(root: str,path: str,name: str) needs { Win,std.sys.Host } 
     exec("""
         BEGIN IMMEDIATE;
         INSERT OR REPLACE INTO projects VALUES(?1,?2,?3,?4,unixepoch(),?5);
-        DELETE FROM artifacts WHERE project=?1;
-        INSERT OR REPLACE INTO artifacts SELECT value->>0,?1,value->>1,value->>2 FROM json_each(?6);
+        DELETE FROM artifacts WHERE project=?1 AND path NOT IN (SELECT value->>0 FROM json_each(?6));
+        INSERT INTO artifacts SELECT value->>0,?1,value->>1,value->>2 FROM json_each(?6) WHERE 1
+        ON CONFLICT(path) DO UPDATE SET changed=excluded.changed,kind=excluded.kind WHERE artifacts.changed!=excluded.changed OR artifacts.kind!=excluded.kind;
         COMMIT;
     """,[path.clone(),root.clone(),name.clone(),"${info.changed}",std.json.encode(info),std.json.encode(arts)])
     documents(path)

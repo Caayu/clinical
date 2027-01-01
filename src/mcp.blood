@@ -34,6 +34,7 @@ priv fn bound(body:str,key:str,default_value:u64,max:u64) -> u64 {
     if x==0 {default_value} else if x>max {max} else {x}
 }
 priv fn call_tool(name:str,args:str,owner:str) -> str needs {Win} {
+    if owner!="" && name=="conductor_queue" {schedule()}
     let n=bound(args,"limit",10,100)
     let id=field(args,"id")
     match name {

@@ -100,6 +100,9 @@ priv fn execute(program: str,args: Vec<str>,id: str,owner: str) -> u8 needs { Wi
 }
 priv fn run_exclusive(a: Vec<str>) -> u8 needs { Win,std.sys.Host } {
     if at(a,1)!="--exclusive" || at(a,3)!="--" || a.len()<5 { return 2 }
+    if sql("SELECT 1 FROM json_each((SELECT value FROM cache WHERE key='processes')) WHERE (lower(value->>'name') LIKE 'godot%.exe' OR lower(value->>'name')='blender.exe') AND (SELECT max(at) FROM samples)>unixepoch()-60 LIMIT 1")=="1" {
+        std.sys.Stdio.eprintln("Conductor: Godot ou Blender observado. Há risco de interferência externa.")
+    }
     let owner="run-${Win.pid()}"
     let id=request(a[2],owner,"exclusive",5,30,true)
     if id=="" {return 2}

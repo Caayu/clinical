@@ -64,6 +64,7 @@ priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
     let state=field(body,"state")
     let path=clean(field(body,"project"))
     if !valid_id(id) || !state_ok(state) || !valid_id(actor.replace(" ","_")) || body.len()>16384 { return error_json("ID, estado, agente ou tamanho inválido") }
+    if sql("SELECT 1 FROM json_each(?1) WHERE key!='usage' AND type IN ('array','object') LIMIT 1",[body.clone()])=="1" {return error_json("Campo estruturado inválido")}
     let known=sql("SELECT path FROM projects WHERE path=?1",[path.clone()])
     if known.is_empty() || !allowed(known) { return error_json("Projeto fora do índice") }
     let git=snapshot(known)

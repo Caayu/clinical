@@ -71,9 +71,7 @@ priv fn init() needs { Win, std.sys.Env } {
         """)
     }
     if sql("PRAGMA user_version")=="2" {
-        if sql("PRAGMA user_version")=="2" {
-            exec("ALTER TABLE leases ADD COLUMN child INTEGER; ALTER TABLE leases ADD COLUMN child_birth TEXT; PRAGMA user_version=3")
-        }
+        exec("ALTER TABLE leases ADD COLUMN child INTEGER; ALTER TABLE leases ADD COLUMN child_birth TEXT; PRAGMA user_version=3")
     }
     exec("COMMIT")
 }
