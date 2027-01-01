@@ -50,7 +50,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
             let rid=request(field(body,"resource"),"panel","exclusive",5,num(field(body,"ttl")),false)
             if rid=="" {error_json("Reserva inválida")} else { leases(rid,1) }
         },
-        "/api/cancel" => change_lease(id,"panel","cancelled"),
+        "/api/cancel" => change_lease(id,"panel",if sql("SELECT state FROM leases WHERE id=?1",[id.clone()])=="active" {"released"} else {"cancelled"}),
         _ => error_json("Rota desconhecida"),
     }
 }

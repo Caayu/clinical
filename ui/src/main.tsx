@@ -655,6 +655,17 @@ function App() {
         <Facts
           data={{
             Projeto: basename(a.project),
+            Branch: projects.find((p) => p.path === a.project)?.git.branch,
+            "Operação (por pasta)": ops.find(
+              (o) =>
+                o.project === a.project &&
+                o.origin.includes("\\") &&
+                a.path.startsWith(
+                  a.project +
+                    "\\" +
+                    o.origin.slice(0, o.origin.lastIndexOf("\\") + 1),
+                ),
+            )?.id,
             Tipo: a.kind,
             Caminho: a.path,
             Modificação: time(a.changed),

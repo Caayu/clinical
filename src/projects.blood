@@ -23,7 +23,7 @@ priv fn hidden(name: str) -> bool {
 }
 priv fn ignore(name: str) -> bool {
     match name {
-        ".git" | "node_modules" | ".godot" | ".venv" | "venv" | "target" | "dist" | "build" |
+        ".git" | ".local" | "node_modules" | ".godot" | ".venv" | "venv" | "target" | "dist" | "build" |
         "__pycache__" | ".cache" | ".idea" | ".vscode" | ".next" | ".vs" | ".gradle" |
         ".claude" | ".codex" | ".gemini" | ".ssh" | ".pytest_cache" | "vendor" | "obj" => true,
         _ => hidden(name),
@@ -43,7 +43,8 @@ priv fn artifact(n: str) -> str {
     if n.ends_with(".mp4") || n.ends_with(".webm") || n.ends_with(".mov") { return "Vídeo" }
     if n.ends_with(".exe") || n=="jogar.bat" || n=="avaliar.bat" { return "Executável" }
     if n.ends_with(".png") || n.ends_with(".jpg") || n.ends_with(".webp") { return "Imagem" }
-    if n.contains("bench") || n.contains("test") || n.contains("resultad") || n.contains("report") || n.ends_with(".pdf") { return "Relatório" }
+    if ((n.contains("bench") || n.contains("test") || n.contains("resultad") || n.contains("report")) &&
+        (n.ends_with(".json") || n.ends_with(".md") || n.ends_with(".txt") || n.ends_with(".csv") || n.ends_with(".xml"))) || n.ends_with(".pdf") { return "Relatório" }
     if n=="readme.md" || n=="progresso.md" || n=="status.md" || n=="pendencias.md" { return "Documento" }
     ""
 }

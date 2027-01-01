@@ -19,14 +19,23 @@ priv fn operation_id(word: str) -> bool {
     false
 }
 priv fn observe(id: str,path: str,source: str,changed: str) needs { Win } {
-    exec("INSERT OR IGNORE INTO operations VALUES(upper(?1),?2,'',NULL,?4,'unknown',0,?3,'')",[id.clone(),path.clone(),source.clone(),changed.clone()])
+    exec("INSERT INTO operations VALUES(upper(?1),?2,'',NULL,?4,'unknown',0,?3,'') ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,origin=excluded.origin,project=excluded.project WHERE operations.origin NOT IN ('report','import') AND excluded.updated>operations.updated",[id.clone(),path.clone(),source.clone(),changed.clone()])
 }
 priv fn documents(path: str) needs { Win,std.sys.Host } {
     let info=sql("SELECT json_object('name',name,'time',cast(changed as text)) FROM projects WHERE path=?1",[path.clone()])
     let n=field(info,"name")
     let t=field(info,"time")
     if operation_id(n) { observe(n,path,"Pasta",t) }
-    for doc in ["PROGRESSO.md","STATUS.md","RESULTADOS.md","README.md","PENDENCIAS.md"] {
+    let nested=sql("""
+        SELECT json_group_array(json_array(substr(path,length(?1)+2),cast(changed as text))) FROM
+        (SELECT path,changed FROM artifacts WHERE project=?1 AND kind IN ('Documento','Relatório')
+         AND (lower(path) LIKE '%\\progresso.md' OR lower(path) LIKE '%\\status.md' OR lower(path) LIKE '%\\resultados.md' OR lower(path) LIKE '%\\pendencias.md')
+         ORDER BY changed DESC LIMIT 40)
+    """,[path.clone()])
+    let docs=std.json.decode<Vec<Vec<str>>>(nested) ?? []
+    docs.push(["README.md",t.clone()])
+    for entry in docs {
+        let doc=entry[0].clone()
         let body=read_small("$path\\$doc")
         if body.is_empty() { continue }
         let i=0u64
@@ -35,7 +44,12 @@ priv fn documents(path: str) needs { Win,std.sys.Host } {
             if i>12 {break}
             if !line.starts_with("#") && !lower(line).contains("opera") {continue}
             for w in line.replace("*","").replace("\u{60}","").replace(":"," ").split(" ") {
-                if operation_id(w) { observe(w,path,doc,t); break }
+                let word=w.replace(",","")
+                if operation_id(word) { observe(word,path,doc,entry[1]); break }
+                if i==1 && word.len()==4 && valid_id(word) && num(word[0..3].clone())>0 && word.byte(3)>='A' && word.byte(3)<='Z' && valid_id(n) {
+                    observe("$n-$word",path,doc,entry[1])
+                    break
+                }
             }
         }
     }
