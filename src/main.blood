@@ -74,6 +74,9 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             sample(mut prev)
             output(history(1))
         },
+        "sessions" => output(registry_list("",at(a,1),100,0,true)),
+        "session" => output(session_write(at(a,1),std.sys.Fs.read_text(at(a,2)) ?? "","cli")),
+        "capabilities" => output(sql("SELECT json_object('fts5',sqlite_compileoption_used('ENABLE_FTS5'),'modules',(SELECT json_group_array(name) FROM pragma_module_list))")),
         "agents" => output(agents()),
         "scan" => output("${discover(true)}"),
         "projects" => output(projects(2000)),
@@ -84,8 +87,8 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             output(roots())
         },
         "roots" => output(roots()),
-        "status" => output(sql("SELECT json_object('version','0.2.0-rc.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("CLINICAL 0.2.0-rc.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
+        "status" => output(sql("SELECT json_object('version','0.3.0-alpha.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
+        _ => output("CLINICAL 0.3.0-alpha.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nsessions [id] | session action file | capabilities | artifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
     }
     0
 }
@@ -103,8 +106,9 @@ pub fn main() -> u8 {
         if at(args,0)=="--help" {return dispatch(args)}
         init()
         explorer_init()
+        registry_init()
         defer Win.close()
         dispatch(std.os.args())
     }
 }
-test "argumentos" { assert at(["a"],1,"b") == "b" }
+test "arguments" { assert at(["a"],1,"b") == "b" }

@@ -8,12 +8,13 @@ priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
     """,[term.clone(),kind.clone(),legacy_kind(kind)])
 }
 priv fn config() -> str needs { Win } {
-    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
-      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude","")])
+    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5,'usage',?6,'timeout',?7) FROM roots",
+      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude",""),setting("usage","0"),setting("timeout","120")])
 }
 priv fn configure(key: str,value: str) -> str needs { Win } {
     let ok=match key {
-        "quiet" => value=="0" || value=="1",
+        "timeout" => num(value)>=5 && num(value)<=86400,
+        "usage" | "quiet" => value=="0" || value=="1",
         "interval" => num(value)>=2 && num(value)<=60,
         "samples" => num(value)>=30 && num(value)<=17280,
         "external" => value=="warn" || value=="block",
@@ -41,6 +42,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
         "/api/catalog" => catalog(body),
         "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),
         "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
+        "/api/sessions" => registry_list(field(body,"agent"),field(body,"session"),bound(body,"limit",50,100),num(field(body,"offset")),true),
         "/api/live" => dashboard(),
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
@@ -56,7 +58,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
             if rid=="" {error_json("Invalid lease")} else { leases(rid,1) }
         },
         "/api/cancel" => change_lease(id,"panel",if sql("SELECT state FROM leases WHERE id=?1",[id.clone()])=="active" {"released"} else {"cancelled"}),
-        _ => error_json("Rota desconhecida"),
+        _ => error_json("Unknown route"),
     }
 }
 priv fn send(status: str,mime: str,content: str) needs { Win } {
