@@ -27,9 +27,16 @@ priv fn usage_policy(name:str,body:str) -> str needs {Win} {
         exec("""
             BEGIN IMMEDIATE;
             INSERT OR REPLACE INTO usage_groups VALUES(?1,?2);
-            UPDATE usage_dims SET info=json_set(info,'$.family',?2) WHERE info->>'project'=?1;
-            COMMIT
+            INSERT OR IGNORE INTO usage_dims(info) SELECT json_set(info,'$.family',?2) FROM usage_dims WHERE info->>'project'=?1;
+            UPDATE usage_facts SET dim=(SELECT b.id FROM usage_dims a JOIN usage_dims b ON b.info=json_set(a.info,'$.family',?2) WHERE a.id=usage_facts.dim)
+            WHERE dim IN (SELECT id FROM usage_dims WHERE info->>'project'=?1);
+            INSERT INTO usage_edits(event,at,dim,note)
+              SELECT f.id,unixepoch(),f.dim,'Project family assignment' FROM usage_facts f JOIN usage_dims d ON d.id=f.dim WHERE d.info->>'project'=?1;
+            DELETE FROM usage_days; DELETE FROM usage_hour;
+            INSERT OR IGNORE INTO usage_dirty SELECT ts/3600*3600,dim FROM usage_facts;
         """,[field(body,"project"),field(body,"family")])
+        usage_fold()
+        exec("COMMIT")
     } else if name=="rate" {
         if sql("""
           SELECT 1 WHERE ?1->>'provider'!='' AND ?1->>'model'!='' AND ?1->>'currency'='USD' AND ?1->>'url' LIKE 'https://%'

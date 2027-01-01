@@ -169,6 +169,9 @@ priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
               WHERE key IN ('input','tokensOut','cached','reasoning','source','cost','currency')) ELSE usage END,
           usage_at=CASE WHEN ?9='report_usage' THEN unixepoch() ELSE usage_at END
           WHERE session=?1 AND owner=?2;
+        INSERT INTO usage_snapshots(session,source,seen,report)
+          SELECT session,usage->>'source',usage_at,usage FROM sessions WHERE session=?1 AND ?9='report_usage'
+          AND usage IS NOT (SELECT report FROM usage_snapshots WHERE session=?1 ORDER BY id DESC LIMIT 1);
         INSERT INTO usage_links(session,at,project,operation) SELECT session,beat,project,operation FROM sessions WHERE session=?1 AND ?9 IN ('start_session','link_operation','update_activity') ON CONFLICT(session,at) DO UPDATE SET project=excluded.project,operation=excluded.operation;
         INSERT INTO signals(session,at,event,action,state,milestone)
           SELECT session,beat,nullif(?10,''),?9,state,details->>'milestone' FROM sessions

@@ -17,14 +17,14 @@ priv fn usage_put(body:str) -> str needs {Win} {
     if body.len()>16384 || body.contains("\\u0000") || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return "Invalid metadata"}
     let invalid=sql("""
         SELECT 1 WHERE json_type(?1)!='object' OR EXISTS(
-          SELECT key FROM json_each(?1) WHERE type!='null' GROUP BY key
-          HAVING count(*)>1 OR type NOT IN ('integer','text','real') OR length(value)>1024
+          SELECT key FROM json_each(?1) GROUP BY key
+          HAVING count(*)>1 OR type NOT IN ('integer','text','real','null') OR length(value)>1024
             OR key GLOB '*[^a-zA-Z]*' OR key='' OR instr(' '||?2||' ',' '||key||' ')=0
             OR (instr(' input output read write reasoning tool total native shortWrite longWrite sequence latencyMs context contextLimit ',' '||key||' ')>0 AND
                  (length(value) NOT BETWEEN 1 AND 15 OR value GLOB '*[^0-9]*')))
           OR (json_extract(?1,'$.actual') IS NOT NULL AND (
             length(?1->>'actual') NOT BETWEEN 1 AND 20 OR (?1->>'actual') GLOB '*[^0-9.]*' OR (?1->>'actual') NOT GLOB '[0-9]*'
-            OR (?1->>'actual') GLOB '*.*.*' OR coalesce(?1->>'currency','') NOT IN ('USD','BRL')))
+            OR (?1->>'actual') GLOB '*.' OR (?1->>'actual') GLOB '*.*.*' OR coalesce(?1->>'currency','') NOT IN ('USD','BRL')))
     """,[body.clone(),usage_fields()])
     if invalid!="" {return "Invalid fields or counters"}
     let source=field(body,"source")
@@ -38,7 +38,7 @@ priv fn usage_put(body:str) -> str needs {Win} {
     let cumulative=kind=="cumulative" || kind=="thread"
     if cumulative && (sid=="" || sql("SELECT ?1->>'sequence'",[body.clone()])=="") {return "Missing sequence or session"}
     let key=sql("""
-        SELECT json_array(?1->>'provider',coalesce(?1->>'account',?1->>'profile','default'),
+        SELECT json_array(lower(?1->>'provider'),coalesce(nullif(?1->>'account',''),nullif(?1->>'profile',''),'default'),
           CASE WHEN nullif(?1->>'request','') IS NOT NULL THEN 'request' ELSE ?1->>'source' END,
           coalesce(nullif(?1->>'request',''),?1->>'event'))
     """,[body.clone()])
@@ -46,10 +46,10 @@ priv fn usage_put(body:str) -> str needs {Win} {
     let time=sql("SELECT unixepoch(?1->>'timestamp','auto')",[body.clone()])
     if time=="" || time.starts_with("-") {usage_note(key,source,"Missing timestamp");return "undated"}
     if sid!="" && sql("""
-      SELECT 1 FROM usage_dims d WHERE d.info->>'session'=?1 AND
+      SELECT 1 FROM usage_dims d WHERE d.info->>'session'=?1 AND lower(d.info->>'provider')=lower(?3->>'provider') AND coalesce(d.info->>'profile','default')=coalesce(?3->>'profile','default') AND
         ((d.info->>'kind' IN ('cumulative','thread'))!=?2+0) AND d.info->>'kind'!='compaction'
         AND EXISTS(SELECT 1 FROM usage_facts f WHERE f.dim=d.id) LIMIT 1
-    """,[sid.clone(),if cumulative {"1"} else {"0"}])=="1" && kind!="compaction" {
+    """,[sid.clone(),if cumulative {"1"} else {"0"},body.clone()])=="1" && kind!="compaction" {
         usage_note(key,source,"Overlapping scope")
         return "conflict"
     }
@@ -62,6 +62,15 @@ priv fn usage_put(body:str) -> str needs {Win} {
         let reason=if diff=="" {"Duplicate"} else {"Conflicting replay"}
         usage_note(key,source,reason)
         return if diff=="" {"duplicate"} else {"conflict"}
+    }
+    if sid!="" && sql("""
+        SELECT 1 FROM usage_dims d WHERE d.info->>'session'=?1 AND d.info->>'source'!=?2->>'source'
+          AND lower(d.info->>'provider')=lower(?2->>'provider') AND coalesce(d.info->>'profile','default')=coalesce(?2->>'profile','default')
+          AND (nullif(?2->>'request','') IS NULL OR d.info->>'kind' IN ('thread','cumulative'))
+          AND EXISTS(SELECT 1 FROM usage_facts f WHERE f.dim=d.id) LIMIT 1
+    """,[sid.clone(),body.clone()])=="1" {
+        usage_note(key,source,"Overlapping scope")
+        return "conflict"
     }
     let dims=sql("""
         WITH ctx AS (
@@ -117,7 +126,7 @@ priv fn usage_put(body:str) -> str needs {Win} {
           json_patch(?1,json_object('issue',CASE WHEN ?5!='' THEN ?5
             WHEN input_all<coalesce(cr,0)+coalesce(cw,0) OR (reasoning>outp AND ?1->>'semantics'!='native') OR (cw IS NOT NULL AND cw<coalesce(shortWrite,0)+coalesce(longWrite,0)) THEN 'Inconsistent subset'
             WHEN ?1->>'kind'='aggregate' OR ?1->>'phase'='ambiguous' THEN 'Overlapping scope'
-            END)),CASE WHEN ?6='1' THEN json_array(?1->>'provider',?1->>'profile',?1->>'session',?1->>'scope',?1->>'epoch') END,
+            END)),CASE WHEN ?6='1' THEN json_array(lower(?1->>'provider'),coalesce(?1->>'account',?1->>'profile','default'),?1->>'session',?1->>'scope',?1->>'epoch') END,
           ?1->>'sequence',coalesce(?1->>'baseline'='zero',0),
           input_all,outp,cr,cw,reasoning,tool,physical,native,shortWrite,longWrite FROM facts RETURNING id
     """,[body.clone(),key.clone(),time.clone(),dims.clone(),issue.clone(),if cumulative {"1"} else {"0"}])

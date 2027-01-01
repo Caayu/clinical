@@ -23,9 +23,9 @@ priv fn usage_adapter(adapter:str,line:str,ctx:str,profile:str) -> str needs {Wi
             WHEN ?1->>'type'='turn_context' THEN json_object('header','1','model',p->>'model','turn',p->>'turn_id','effort',p->>'effort','worktree',p->>'cwd','branch',p->>'$.git.branch')
             WHEN ?1->>'type'='compacted' THEN json_object('event',(?2->>'session')||':compact:'||t,'timestamp',t,'kind','compaction','provider','OpenAI')
             WHEN ?1->>'type'='event_msg' AND p->>'type'='token_count' AND json_type(u)='object' THEN
-              json_object('provider','OpenAI','client','Codex','timestamp',t,'sequence',cast(unixepoch(t,'subsec')*1000 AS INTEGER),
+              json_object('provider','OpenAI','client','Codex','agent',?2->>'session','timestamp',t,'sequence',cast(unixepoch(t,'subsec')*1000 AS INTEGER),
                 'event',(?2->>'session')||':'||t||':'||(u->>'total_tokens'),'kind','thread','baseline','zero','semantics','inclusive',
-                'input',u->>'input_tokens','output',u->>'output_tokens','read',u->>'cached_input_tokens','reasoning',u->>'reasoning_output_tokens',
+                'input',u->>'input_tokens','output',u->>'output_tokens','read',u->>'cached_input_tokens','write',u->>'cache_write_input_tokens','reasoning',u->>'reasoning_output_tokens',
                 'native',u->>'total_tokens','context',p->>'$.info.last_token_usage.total_tokens','contextLimit',p->>'$.info.model_context_window')
             END FROM (SELECT ?1->'payload' p,?1->'$.payload.info.total_token_usage' u,?1->>'timestamp' t)
         """,

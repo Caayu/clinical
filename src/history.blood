@@ -28,13 +28,14 @@ priv fn consume_record(mut run:Intake,line:str) needs {Win} {
     let event=usage_adapter(run.adapter,line,run.ctx,run.profile)
     if event=="" {run.ignored+=1;return}
     if event=="malformed" || event=="unsupported" {run.problems+=1;return}
+    if run.adapter=="generic" && sql("SELECT json_valid(?1)",[event.clone()])!="1" {run.problems+=1;return}
     if field(event,"header")=="1" {
         run.ctx=sql("SELECT json_patch(?1,?2)",[run.ctx.clone(),event.clone()])
         return
     }
     if run.selection!="{}" {
         let selected=sql("""
-          SELECT 1 WHERE (nullif(?2->>'from','') IS NULL OR unixepoch(?1->>'timestamp','auto')>=cast(?2->>'from' AS INTEGER))
+          SELECT 1 WHERE (nullif(?2->>'provider','') IS NULL OR lower(?1->>'provider')=lower(?2->>'provider')) AND (nullif(?2->>'from','') IS NULL OR unixepoch(?1->>'timestamp','auto')>=cast(?2->>'from' AS INTEGER))
           AND (nullif(?2->>'to','') IS NULL OR unixepoch(?1->>'timestamp','auto')<cast(?2->>'to' AS INTEGER))
           AND (nullif(?2->>'project','') IS NULL OR lower(?2->>'project')=lower(coalesce(?1->>'project',?1->>'worktree')))
         """,[event.clone(),run.selection.clone()])
@@ -193,11 +194,19 @@ priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> s
             }
         }
     }
+    if !preview && (run.files>0 || run.problems>0) {
+        exec("""
+          INSERT INTO usage_status VALUES(?1,?2,unixepoch(),?3,?4,?5,?6)
+          ON CONFLICT(adapter,profile) DO UPDATE SET updated=unixepoch(),records=records+excluded.records,
+          repeats=repeats+excluded.repeats,issues=issues+excluded.issues,pending=excluded.pending
+        """,[adapter.clone(),profile.clone(),"${run.stored}","${run.repeats}","${run.problems}","${run.pending}"])
+    }
     let detail=if preview {
         let report=sql("""
           WITH parts AS (SELECT *,CASE WHEN kind IN ('thread','cumulative') THEN max(0,tokens-coalesce(max(tokens) OVER (PARTITION BY provider,sid,kind ORDER BY ts,rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0)) ELSE tokens END AS t FROM candidates)
           SELECT json_object('first',min(ts),'last',max(ts),'sessions',count(DISTINCT sid),'projects',count(DISTINCT project),
            'projectPaths',json_group_array(DISTINCT project) FILTER(WHERE project IS NOT NULL),
+           'byProject',(SELECT json_group_array(json_object('path',project,'tokens',cast(volume AS TEXT))) FROM (SELECT project,sum(t) volume FROM parts GROUP BY project ORDER BY volume DESC)),
            'candidateTokens',cast((SELECT sum(t) FROM parts) AS TEXT),'today',cast((SELECT sum(t) FROM parts WHERE date(wall(ts),'unixepoch')=date(wall(unixepoch()),'unixepoch')) AS TEXT),'unmapped',cast((SELECT sum(t) FROM parts WHERE project IS NULL) AS TEXT),'models',(SELECT json_group_array(json_object('model',model,'tokens',tokens)) FROM (SELECT model,sum(t) tokens FROM parts GROUP BY model ORDER BY tokens DESC LIMIT 5)),'incomplete',count(*)-count(tokens),
            'estimatedBytes',count(*)*1024) FROM candidates
         """)
@@ -219,7 +228,7 @@ priv fn run_import(options:str,preview:bool) -> str needs {Win,std.sys.Host} {
     let profile=field(options,"profile")
     let alias=if profile=="" {"default"} else {profile.clone()}
     let reports:Vec<str>=[]
-    let selection=sql("SELECT json_patch('{}',json_object('from',?1->>'from','to',?1->>'to','project',?1->>'project'))",[options.clone()])
+    let selection=sql("SELECT json_patch('{}',json_object('provider',?1->>'provider','from',?1->>'from','to',?1->>'to','project',?1->>'project'))",[options.clone()])
     if path!="" {
         if !"claude codex gemini openai anthropic gemini-api openrouter lmstudio ollama otel generic".split(" ").contains(selected) {return error_json("Choose an adapter")}
         reports.push(intake(selected,alias,path,selection,preview))

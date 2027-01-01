@@ -16,11 +16,31 @@ priv fn usage_cli(a:Vec<str>) -> u8 needs {Win,std.sys.Host} {
         if field(res,"error")!="" {return 2}
         return 0
     }
+    if view=="retain" {
+        let days=num(at(a,2))
+        if days==0 || days>36500 || !a.contains("--confirm") {return 2}
+        let removed=sql("""
+            BEGIN IMMEDIATE;
+            CREATE TEMP TABLE expired AS SELECT id FROM usage_raw x WHERE ts<unixepoch()-?1*86400 AND
+              (stream IS NULL OR NOT EXISTS(SELECT 1 FROM usage_raw y WHERE y.stream=x.stream AND y.ts>=unixepoch()-?1*86400));
+            DELETE FROM usage_edits WHERE event IN (SELECT id FROM expired);
+            DELETE FROM usage_facts WHERE id IN (SELECT id FROM expired);
+            DELETE FROM usage_raw WHERE id IN (SELECT id FROM expired);
+            DELETE FROM usage_snapshots WHERE seen<unixepoch()-?1*86400;
+            DELETE FROM usage_notes WHERE seen<unixepoch()-?1*86400;
+            DELETE FROM usage_dims WHERE id NOT IN (SELECT dim FROM usage_raw UNION SELECT dim FROM usage_edits);
+            SELECT count(*) FROM expired
+        """,["$days"])
+        usage_fold()
+        exec("COMMIT")
+        output(removed)
+        return 0
+    }
     if view=="purge" {
         if at(a,2)!="--confirm" {return 2}
         exec("""
             BEGIN IMMEDIATE;
-            DELETE FROM usage_raw; DELETE FROM usage_facts; DELETE FROM usage_dims;
+            DELETE FROM usage_snapshots; DELETE FROM usage_status; DELETE FROM usage_raw; DELETE FROM usage_facts; DELETE FROM usage_dims;
             DELETE FROM usage_edits; DELETE FROM usage_groups; DELETE FROM usage_notes;
             DELETE FROM usage_files; DELETE FROM usage_links; DELETE FROM usage_hour;
             DELETE FROM usage_days; DELETE FROM usage_dirty; DELETE FROM cache WHERE key IN ('usagePolicy','usagePreview');
@@ -32,7 +52,12 @@ priv fn usage_cli(a:Vec<str>) -> u8 needs {Win,std.sys.Host} {
     }
     if view=="rebuild" {
         exec("BEGIN IMMEDIATE; DELETE FROM usage_hour; DELETE FROM usage_facts")
-        usage_project("1",[])
+        let next=0u64
+        let last=num(sql("SELECT max(id) FROM usage_raw"))
+        while next<last {
+            usage_project("id>?1 AND id<=?2",["$next","${next+5000}"])
+            next+=5000
+        }
         usage_fold()
         exec("COMMIT")
         output("Rebuilt")

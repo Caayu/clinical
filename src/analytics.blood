@@ -49,6 +49,8 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
     if field(body,"weekday")!="" {filter.push(" AND strftime('%w',wall(f.ts),'unixepoch')=?1->>'weekday'")}
     if field(body,"hour")!="" {filter.push(" AND strftime('%H',wall(f.ts),'unixepoch')=printf('%02d',?1->>'hour')")}
     let selected="$filter$filters"
+    if view=="health" {return sql("SELECT json_group_array(json_object('adapter',adapter,'profile',profile,'updated',updated,'records',records,'duplicates',repeats,'invalid',issues,'partial',pending)) FROM usage_status")}
+    if view=="snapshots" {return sql("SELECT json_group_array(json_object('session',session,'at',seen,'cumulative',json(report))) FROM (SELECT * FROM usage_snapshots ORDER BY id DESC LIMIT $n OFFSET $skip)")}
     if view=="notes" {return sql("SELECT json_group_array(json_object('source',source,'reason',reason,'count',n,'last',latest)) FROM (SELECT source,reason,sum(occurrences) n,max(seen) latest FROM usage_notes GROUP BY source,reason ORDER BY latest DESC LIMIT $n)")}
     if view=="config" {return sql("SELECT json_object('enabled',coalesce((SELECT value FROM settings WHERE key='usage'),'0'),'files',(SELECT count(*) FROM usage_files),'updated',(SELECT max(updated) FROM usage_files),'issues',(SELECT sum(errors) FROM usage_files),'latest',(SELECT max(ts) FROM usage_facts),'prices',(SELECT count(*) FROM usage_rates),'preview',json(coalesce((SELECT value FROM cache WHERE key='usagePreview'),'[]')))")}
     if view=="edits" {return sql("SELECT json_group_array(json_object('event',event,'at',at,'note',note,'assignment',json(info))) FROM (SELECT e.*,d.info FROM usage_edits e JOIN usage_dims d ON d.id=e.dim ORDER BY e.id DESC LIMIT $n)")}
@@ -68,11 +70,22 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
                ORDER BY f.ts DESC,f.id DESC LIMIT $n OFFSET $skip)
         """,args,background)
     }
+    if view=="retries" {
+        return read_page("SELECT json_object('retries',count(*)) $raw JOIN usage_raw r ON r.id=f.id WHERE $selected AND r.meta->>'retry' IN (1,'1','true')",args,background)
+    }
+    if view=="checkpoint" {
+        return read_page("""
+          SELECT json_group_array(json_object('at',at,'operation',op,'state',state,'before',cast(prior as text),'after',cast(later as text))) FROM (
+            SELECT e.at,e.op,e.state,(SELECT sum(f.total) $raw WHERE $selected AND v.operation=e.op AND f.ts<e.at) prior,
+              (SELECT sum(f.total) $raw WHERE $selected AND v.operation=e.op AND f.ts>=e.at) later
+             FROM events e WHERE e.op=?1->>'operation' ORDER BY e.id DESC LIMIT min(12,$n))
+        """,args,background)
+    }
     if view=="distribution" {
         return read_page("""
-          WITH ranked AS (SELECT f.total t,row_number() OVER(ORDER BY f.total) pos,count(*) OVER() samples
+          WITH ranked AS (SELECT f.total t,f.ts at_time,row_number() OVER(ORDER BY f.total) pos,count(*) OVER() samples
            $raw WHERE $selected AND f.total IS NOT NULL AND v.kind='request')
-          SELECT json_object('n',count(*),'avg',avg(t),'max',max(t),'p50',min(t) FILTER(WHERE pos*100>=50*samples),
+          SELECT json_object('n',count(*),'activeMinutes',count(DISTINCT at_time/60),'avg',avg(t),'tokensPerMinute',sum(t)*1.0/count(DISTINCT at_time/60),'max',max(t),'p50',min(t) FILTER(WHERE pos*100>=50*samples),
             'p90',min(t) FILTER(WHERE pos*100>=90*samples),'p95',min(t) FILTER(WHERE pos*100>=95*samples),
             'p99',min(t) FILTER(WHERE pos*100>=99*samples)) FROM ranked
         """,args,background)

@@ -3,9 +3,12 @@ namespace clinical
 // Versioned, additive schema. Raw counters and observed dimensions are immutable.
 // Facts and hourly projections can be replaced without destroying the evidence.
 priv fn usage_init() needs {Win} {
-    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_days'")=="1" {return}
+    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_status'")=="1" {return}
     exec("""
         BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS usage_status(adapter TEXT,profile TEXT,updated INTEGER,records INTEGER,repeats INTEGER,issues INTEGER,pending INTEGER,PRIMARY KEY(adapter,profile));
+        CREATE TABLE IF NOT EXISTS usage_snapshots(id INTEGER PRIMARY KEY,session TEXT,source TEXT,seen INTEGER,report TEXT);
+        CREATE INDEX IF NOT EXISTS snapshot_session ON usage_snapshots(session,id);
         CREATE TABLE IF NOT EXISTS usage_dims(id INTEGER PRIMARY KEY, info TEXT UNIQUE);
         CREATE INDEX IF NOT EXISTS u_dim_session ON usage_dims(info->>'session');
         CREATE TABLE IF NOT EXISTS usage_raw(
@@ -116,6 +119,7 @@ priv fn usage_project(where_sql:str,params:Vec<str>) needs {Win} {
               WHEN x.inp<p.inp OR x.outp<p.outp OR x.cr<p.cr OR x.cw<p.cw OR x.reasoning<p.reasoning OR x.tool<p.tool OR x.total<p.total OR x.native<p.native OR x.shortWrite<p.shortWrite OR x.longWrite<p.longWrite THEN 'Counter reset without a new epoch'
               WHEN x.total IS NULL THEN 'Incomplete semantics'
               WHEN x.native!=x.total THEN 'Native total mismatch'
+              WHEN x.stream IS NOT NULL AND x.meta->>'actual' IS NOT NULL THEN 'Cumulative charge excluded'
             END AS reason,
             CASE WHEN p.id IS NULL THEN x.inp ELSE x.inp-p.inp END AS inp,
             CASE WHEN p.id IS NULL THEN x.outp ELSE x.outp-p.outp END AS outp,
@@ -132,11 +136,11 @@ priv fn usage_project(where_sql:str,params:Vec<str>) needs {Win} {
           SELECT x.*,(SELECT price FROM usage_rates r WHERE r.provider=v.provider AND r.model=v.model AND since<=x.ts AND tier<=x.inp ORDER BY since DESC,tier DESC LIMIT 1) AS rate
           FROM delta x JOIN usage_v1 v ON v.id=x.mapped
         ), safe AS (
-          SELECT *,reason IS NULL OR reason IN ('Native total mismatch','Incomplete semantics') AS ok FROM priced
+          SELECT *,reason IS NULL OR reason IN ('Native total mismatch','Incomplete semantics','Cumulative charge excluded') AS ok FROM priced
         )
         SELECT id,ts,mapped,reason,
           iif(ok,inp,NULL),iif(ok,outp,NULL),iif(ok,cr,NULL),iif(ok,cw,NULL),iif(ok,reasoning,NULL),iif(ok,tool,NULL),iif(ok,total,NULL),iif(ok,native,NULL),iif(ok,shortWrite,NULL),iif(ok,longWrite,NULL),
-          meta->>'actual',meta->>'currency',
+          CASE WHEN ok AND meta->>'kind' IS NOT 'cumulative' AND meta->>'kind' IS NOT 'thread' THEN meta->>'actual' END,meta->>'currency',
           CASE WHEN ok AND total IS NOT NULL AND rate IS NOT NULL AND inp<=coalesce(rate->>'max',inp)
              AND (cr IS NOT NULL OR rate->>'read'=rate->>'input')
              AND (coalesce(cw,0)=0 OR (cw=coalesce(shortWrite,0)+coalesce(longWrite,0) AND rate->>'short' IS NOT NULL AND rate->>'long' IS NOT NULL))
