@@ -6,7 +6,8 @@ const browser=await chromium.launch({channel:'chrome'})
 const p95=a=>[...a].sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1].toFixed(2)
 try{
  const page=await browser.newPage()
- const base='http://127.0.0.1:'+(process.env.CONDUCTOR_PORT||47631)
+ const base='http://127.0.0.1:'+(process.env.CLINICAL_PORT||47631)
+ if(process.argv.includes('--night'))await page.addInitScript(()=>localStorage.setItem('clinical.theme','night'))
  const errors=[]
  page.on('pageerror',e=>errors.push(e.name))
  for(const [width,height] of sizes){
@@ -34,6 +35,7 @@ try{
  assert.deepEqual(errors,[])
  await page.close()
  const {page:demo,visit,check}=await stage(browser,sizes[2])
+ if(process.argv.includes('--night'))await demo.getByLabel('Night Shift').click()
  const cdp=await demo.context().newCDPSession(demo)
  const heap=async()=>{await cdp.send('HeapProfiler.collectGarbage');return Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576*100)/100}
  await visit(5)
@@ -56,7 +58,7 @@ try{
    document.querySelector('.meters button').click()
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
    samples.push(performance.now()-t)
-   document.querySelector('dialog [aria-label=Fechar]').click()
+   document.querySelector('dialog [aria-label=Close]').click()
    await new Promise(requestAnimationFrame)
   }
   return samples

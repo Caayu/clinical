@@ -94,6 +94,6 @@ priv fn revision(path: str) -> Revision needs { Win, std.sys.Host } {
     g
 }
 test "git status" {
-    let g=parse_status("# branch.head teste\n# branch.ab +3 -1\n? foto nova.png\n1 M. N... 1 2 3 a b x.md\nu UU a b c d e f g h z\n")
+    let g=parse_status("# branch.head fixture\n# branch.ab +3 -1\n? new photo.png\n1 M. N... 1 2 3 a b x.md\nu UU a b c d e f g h z\n")
     assert g.ahead==3 && g.behind==1 && g.staged==1 && g.conflicts==1 && g.untracked==1
 }

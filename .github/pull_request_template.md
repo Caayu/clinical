@@ -1,18 +1,20 @@
-## Motivação
+## Motivation
 
-<!-- Qual problema esta mudança resolve? Vincule a issue relacionada, se houver. -->
+Describe the problem and link related issues.
 
-## Mudanças
+## Changes
 
-<!-- Resuma o efeito para o usuário e as decisões que merecem revisão. -->
+Summarize user impact and architectural decisions.
 
-## Validação
+## Validation
 
-<!-- Liste comandos e resultados. Para UI, inclua evidência sem dados privados. Indique testes pendentes. -->
+List commands, measured results and unverified cases. Include synthetic screenshots for UI changes.
 
-## Riscos e compatibilidade
+## Risks and compatibility
 
-<!-- Documente impacto em banco, APIs, permissões e projetos monitorados, quando aplicável. -->
+Describe schema, API and permission changes and the rollback path.
 
-- [ ] Revisei o diff e removi dados locais, segredos e arquivos gerados.
-- [ ] Atualizei testes e documentação quando necessário.
+- [ ] I reviewed the public diff and excluded personal data, credentials, databases and generated development files.
+- [ ] Documentation, tests and first-party strings use American English.
+- [ ] I checked keyboard navigation, focus, both shifts and reduced motion where applicable.
+- [ ] Existing user data and integration contracts are preserved.

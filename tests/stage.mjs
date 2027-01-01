@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {demoApi} from '../ui/src/demo.ts'
 export const sizes=[[1366,768],[1920,1080],[2560,1440]]
 export async function stage(browser,[width,height],legacy=false,options={}){
- const page=await browser.newPage({viewport:{width,height},timezoneId:'America/Sao_Paulo',locale:'pt-BR',serviceWorkers:'block',...options})
+ const page=await browser.newPage({viewport:{width,height},timezoneId:'America/Sao_Paulo',locale:'en-US',serviceWorkers:'block',...options})
  page.setDefaultTimeout(4000)
  const issues=[]
  page.on('pageerror',e=>issues.push(e.message))
@@ -24,7 +24,7 @@ export async function stage(browser,[width,height],legacy=false,options={}){
   await page.reload()
   await page.locator('h1').waitFor()
   await page.evaluate(()=>document.fonts.ready)
-  if(legacy)await page.evaluate(()=>{const mark=document.createElement('b');mark.textContent='DEMO · FICTÍCIO';mark.style='position:fixed;left:4px;bottom:3px;padding:5px;background:black;color:#fff;z-index:300;font-size:10px';document.body.append(mark)})
+  if(legacy)await page.evaluate(()=>{const mark=document.createElement('b');mark.textContent='DEMO · SYNTHETIC';mark.style='position:fixed;left:4px;bottom:3px;padding:5px;background:black;color:#fff;z-index:300;font-size:10px';document.body.append(mark)})
   else await page.locator('.demo').waitFor({state:'attached'})
  }
  async function visit(i){await page.locator('aside button').nth(i).click();await page.waitForTimeout(i===7?500:150);check()}

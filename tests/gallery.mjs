@@ -12,11 +12,13 @@ try {
  p.on('request',r=>{if(!r.url().startsWith('file:'))errors.push('remote request')})
  await p.goto(pathToFileURL(resolve(dir,'index.html')).href)
  p.setDefaultTimeout(5000)
- assert.equal(await p.locator('#count').textContent(),'44 pendentes')
+ assert.equal(await p.locator('#count').textContent(),'82 pending')
  const options=await p.locator('#piece option').allTextContents()
  for(const [i,label] of options.entries()){
   await p.locator('#piece').selectOption({label})
-  for(const width of i<10?[1366,1920,2560]:[0]){
+  if(await p.locator('video').count()){await p.waitForFunction(()=>document.querySelector('video')?.readyState>=1);continue}
+  for(const shift of i<10?['b','n']:['b'])for(const width of i<10?[1366,1920,2560]:[0]){
+   if(width)await p.locator('#variant').selectOption(shift)
    if(width)await p.locator('#resolution').selectOption(String(width))
    const widths=await p.evaluate(async()=>Promise.all(Array.from(document.images,async image=>{await image.decode();return image.naturalWidth})))
    if(width)assert.deepEqual(widths,[width,width])
@@ -24,7 +26,7 @@ try {
   }
  }
  await p.locator('#zoom').click()
- await p.getByText('Solicitar refinamento',{exact:true}).click()
+ await p.getByText('Request changes',{exact:true}).click()
  await p.locator('#notes').fill('Synthetic review')
  await p.reload()
  const pending=p.waitForEvent('download')
@@ -32,11 +34,11 @@ try {
  const exportFile=await pending
  const {ratings}=JSON.parse(readFileSync(await exportFile.path(),'utf8'))
  assert.equal(ratings.readme.comment,'Synthetic review')
- assert.equal(ratings.readme.state,'Solicitar refinamento')
- assert.equal(Object.keys(ratings).length,44)
+ assert.equal(ratings.readme.state,'Request changes')
+ assert.equal(Object.keys(ratings).length,82)
  await p.goto(pathToFileURL(resolve(dir,'demo.html')).href)
  await p.locator('.meters strong').first().waitFor()
- await p.getByText('Nova operação').click()
+ await p.getByText('New operation').click()
  await p.locator('[name=id]').fill('LOCAL-001')
  await p.locator('form button').click()
  await p.getByText('LOCAL-001',{exact:true}).first().waitFor()
@@ -44,5 +46,5 @@ try {
  await p.locator('button.lane').first().waitFor()
  assert.equal(await p.getByText('LOCAL-001',{exact:true}).count(),0)
  assert.deepEqual(errors,[])
- console.log('74 local images, 44 pending reviews, isolated export and demo reset OK')
+ console.log('111 local images, 82 pending reviews, isolated export and demo reset OK')
 }finally{await browser.close()}

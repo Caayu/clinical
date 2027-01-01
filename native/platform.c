@@ -90,6 +90,13 @@ uint64_t cd_uptime(void){return GetTickCount64()/1000;}
 void cd_open(void) {
     int old=!GetEnvironmentVariableW(L"CLINICAL_HOME",NULL,0) && GetEnvironmentVariableW(L"CONDUCTOR_HOME",NULL,0);
     if(!db_path(database,old,1))exit(74);
+    if(!old && !GetEnvironmentVariableW(L"CLINICAL_HOME",NULL,0) && GetFileAttributesW(database)==INVALID_FILE_ATTRIBUTES){
+        wchar_t legacy[4200];
+        if(db_path(legacy,1,0) && GetFileAttributesW(legacy)!=INVALID_FILE_ATTRIBUTES){
+            fputs("A legacy workspace exists. Run clinical migrate before first use or set CLINICAL_HOME.\n",stderr);
+            exit(74);
+        }
+    }
     if(sqlite3_open16(database,&db)!=SQLITE_OK) die();
     sqlite3_busy_timeout(db,10000);
 }

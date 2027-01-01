@@ -7,6 +7,7 @@ const browser=await chromium.launch({channel:'chrome'})
 try{
  const {page,visit,check,load}=await stage(browser,sizes[0],false,{reducedMotion:'reduce'})
  const violations=[]
+ if(process.argv.includes('--night'))await page.getByLabel('Night Shift').click()
  const axe=fs.readFileSync('ui/node_modules/axe-core/axe.min.js','utf8')
  await page.addScriptTag({content:axe})
  for(let i=0;i<10;i++){
@@ -29,7 +30,7 @@ try{
  await page.keyboard.press('Alt+3')
  await page.locator('.toolbar input').fill('meridian')
  await page.locator('tbody tr').first().press('Enter')
- await page.getByText('Ampliar',{exact:true}).click()
+ await page.getByText('Expand',{exact:true}).click()
  await page.locator('.full').waitFor()
  await page.keyboard.press('Escape')
  await page.waitForFunction(()=>document.activeElement?.tagName==='TR')
@@ -41,7 +42,7 @@ try{
  await page.locator('.compare img').nth(1).waitFor()
  await page.locator('[type=range]').press('ArrowRight')
  assert.equal(await page.locator('[type=range]').inputValue(),'51')
- await page.getByText('Lado a lado').click()
+ await page.getByText('Side by side').click()
  await page.locator('.compare.pair').waitFor()
  await visit(0)
  const leaks=[]
@@ -61,16 +62,17 @@ try{
  await page.waitForTimeout(500)
  const first=PNG.sync.read(await page.screenshot())
  await load()
+ if(process.argv.includes('--night'))await page.getByLabel('Night Shift').click()
  await page.waitForTimeout(500)
  const second=PNG.sync.read(await page.screenshot())
  const changed=(a,b)=>a.reduce((sum,x,i)=>sum+(Math.abs(x-b[i])>12?1:0),0)/a.length
  assert.ok(changed(first.data,second.data)<.003,'unstable rendered frame')
  if(process.argv.includes('--golden')){
-  const baseline=PNG.sync.read(fs.readFileSync('docs/media/mission.png'))
-  assert.ok(changed(second.data,baseline.data)<.01,'Mission Control drift')
+  const baseline=PNG.sync.read(fs.readFileSync(process.argv.includes('--night')?'docs/media/night.png':'docs/media/mission.png'))
+  assert.ok(changed(second.data,baseline.data)<.01,'Vitals drift')
  }
  await load('-empty')
- await page.getByText('Sem telemetria do Windows.').waitFor()
+ await page.getByText('Windows telemetry unavailable.').waitFor()
  await load('-error')
  await page.locator('[role=alert]').waitFor()
  check()

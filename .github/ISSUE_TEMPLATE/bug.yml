@@ -1,33 +1,32 @@
-name: Relatar um problema
-description: Descreva um erro que possa ser reproduzido no Conductor.
+name: Bug report
+description: Report a reproducible failure in Clinical
+title: "[Bug] "
 body:
   - type: markdown
     attributes:
-      value: Remova credenciais, caminhos pessoais e conteúdo de sessões. Não anexe o banco local.
-  - type: input
-    id: environment
-    attributes:
-      label: Ambiente
-      description: Informe a versão do Conductor ou o commit e a versão do Windows.
-    validations:
-      required: true
+      value: Use synthetic data. Never post credentials, private screenshots or sensitive security details.
   - type: textarea
     id: steps
     attributes:
-      label: Passos para reproduzir
-      description: Inclua a tela ou comando e um exemplo mínimo com dados de teste.
+      label: Minimal steps to reproduce
     validations:
       required: true
   - type: textarea
-    id: expected
+    id: behavior
     attributes:
-      label: Resultado esperado
+      label: Expected and actual behavior
     validations:
       required: true
-  - type: textarea
-    id: actual
+  - type: input
+    id: environment
     attributes:
-      label: Resultado observado
-      description: Se houver mensagem de erro, reproduza apenas a parte relevante.
+      label: Clinical version, Windows build and architecture
     validations:
       required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed sensitive data and personal paths.
+          required: true
