@@ -51,6 +51,14 @@ export function Attention() {
         severity: ["blocked", "failed"].includes(o.state) ? "red" : "gold",
       });
   }
+  for (const c of live.conflicts || [])
+    rows.unshift({
+      title: c.kind,
+      why: c.certainty + " · " + c.entities,
+      icon: AlertTriangle,
+      severity: c.severity === "high" ? "red" : "gold",
+      action: () => open({ type: "conflict", value: c }),
+    });
   const missing = projects.filter((p) => p.availability === "missing");
   const changed = projects.filter(
     (p) => dirty(p) && p.availability !== "archived",
@@ -210,7 +218,10 @@ export function Scheduler() {
   );
 }
 export function Mission() {
-  const { agents, ops, tasks, go, open, view, change } = useDesk();
+  const { agents, ops, tasks, go, open, view, change, live } = useDesk();
+  const active = (live.sessions || []).filter(
+    (s) => !["disconnected", "completed", "failed"].includes(s.state),
+  );
   const highlights = [...tasks, ...ops.filter((o) => !tasks.includes(o))].slice(
     0,
     5,
@@ -255,41 +266,60 @@ export function Mission() {
             <Head
               name="Active agents"
               action={() => go(1)}
-              meta={agents.length + " observed"}
+              meta={
+                active.length + " declared · " + agents.length + " observed"
+              }
             />
             <div className="agentstrip">
-              {agents.slice(0, 4).map((p) => (
+              {active.slice(0, 4).map((s) => (
                 <button
-                  key={p.pid}
-                  data-key={"pid" + p.pid}
-                  onClick={() => open({ type: "agent", value: p })}
+                  key={s.session}
+                  data-key={"session" + s.session}
+                  onClick={() => open({ type: "session", value: s })}
                 >
-                  <Agent name={p.agent} />
+                  <Agent name={s.provider} />
                   <small>
-                    PID {p.pid} · {age(p.start)}
+                    {s.operation || s.session} · {age(s.activity)}
                   </small>
-                  {ops
-                    .filter(
-                      (o) =>
-                        Number(o.last?.pid) === p.pid &&
-                        p.start &&
-                        p.start <= o.updated,
-                    )
-                    .slice(0, 1)
-                    .map((o) => (
-                      <small
-                        key={o.id}
-                        title={[o.id, o.project, o.last?.next].join(" · ")}
-                      >
-                        {o.id} · {o.last?.model || o.owner}
-                      </small>
-                    ))}
-                  <span>
-                    {cpu(p.cpu)} <small>CPU</small> · {bytes(p.ram || null)}
-                  </span>
+                  <small>{s.milestone || s.task || "No milestone"}</small>
+                  <Badge state={s.state} />
                 </button>
               ))}
-              {!agents.length && <Empty>No observed agents.</Empty>}
+              {!active.length &&
+                agents.slice(0, 4).map((p) => (
+                  <button
+                    key={p.pid}
+                    data-key={"pid" + p.pid}
+                    onClick={() => open({ type: "agent", value: p })}
+                  >
+                    <Agent name={p.agent} />
+                    <small>
+                      PID {p.pid} · {age(p.start)}
+                    </small>
+                    {ops
+                      .filter(
+                        (o) =>
+                          Number(o.last?.pid) === p.pid &&
+                          p.start &&
+                          p.start <= o.updated,
+                      )
+                      .slice(0, 1)
+                      .map((o) => (
+                        <small
+                          key={o.id}
+                          title={[o.id, o.project, o.last?.next].join(" · ")}
+                        >
+                          {o.id} · {o.last?.model || o.owner}
+                        </small>
+                      ))}
+                    <span>
+                      {cpu(p.cpu)} <small>CPU</small> · {bytes(p.ram || null)}
+                    </span>
+                  </button>
+                ))}
+              {!active.length && !agents.length && (
+                <Empty>No observed agents.</Empty>
+              )}
             </div>
           </section>
         </div>

@@ -1,6 +1,8 @@
 // Synthetic presentation world. No network, filesystem, clock or persistent storage.
 import type {
   Asset,
+  Session,
+  Conflict,
   Config,
   Live,
   Operation,
@@ -190,6 +192,14 @@ const procs: Proc[] = [
 ].map((n, i) => ({
   name: n.toLowerCase().split(" ")[0] + ".exe",
   agent: i < 5 || i === 10 ? n : "",
+  stamp: String(13400000 + i),
+  gpu: [18, 11, 3, 0, null, 314, 217, 0, 0, 2, 0][i],
+  engine: i === 4 ? "-" : i === 6 ? "Compute" : "3D",
+  vram:
+    i === 4
+      ? null
+      : [140, 210, 90, 65, 0, 1940, 2340, 4, 0, 10, 15][i] * 2 ** 20,
+  shared: i === 4 ? null : 26 * 2 ** 20,
   pid: 6150 + i,
   parent: i === 5 ? 6150 : i === 6 ? 6151 : i === 9 ? 6152 : 2030,
   start: epoch - 4310 + i * 37,
@@ -330,7 +340,112 @@ export function cover(i: number) {
     )
   );
 }
+const sessions: Session[] = ops.slice(0, 6).map((o, i) => {
+  const state = [
+    "running",
+    "running",
+    "reviewing",
+    "waiting",
+    "blocked",
+    "disconnected",
+  ][i];
+  const started = o.started || epoch - 3600,
+    heartbeat = i === 5 ? epoch - 360 : epoch - i * 5;
+  return {
+    agent: "studio-" + (i + 1),
+    session: "session-" + (80 + i),
+    provider: o.owner,
+    client: "CLI",
+    state,
+    declared: i === 5 ? "running" : state,
+    source: i === 5 ? "inferred" : "declared",
+    started,
+    heartbeat,
+    activity: o.updated,
+    pid: i < 5 ? procs[i].pid : undefined,
+    stamp: i < 5 ? procs[i].stamp : undefined,
+    operation: o.id,
+    project: o.project,
+    branch: o.branch,
+    model: o.last?.model,
+    effort: ["high", "medium", "high", "low", "medium", "high"][i],
+    milestone: o.last?.milestone,
+    next: o.last?.next,
+    task: o.last?.objective,
+    resource: i < 2 ? "gpu" : undefined,
+    usage:
+      i === 0
+        ? {
+            source: "Synthetic provider",
+            input: "4250",
+            tokensOut: "710",
+            cached: "2400",
+            reasoning: "118",
+          }
+        : undefined,
+    usageAt: heartbeat,
+    events: [
+      {
+        at: o.updated,
+        action: "update_activity",
+        state,
+        milestone: o.last?.milestone,
+      },
+      ...(i === 0
+        ? [
+            {
+              at: epoch - 480,
+              action: "start_session",
+              state: "active",
+              milestone: "Restored checkpoint",
+            },
+            {
+              at: epoch - 620,
+              action: "heartbeat_timeout",
+              state: "disconnected",
+            },
+          ]
+        : []),
+      { at: started, action: "start_session", state: "starting" },
+    ],
+  };
+});
+const conflicts: Conflict[] = [
+  {
+    kind: "Resource overlap",
+    severity: "warning",
+    certainty: "potential",
+    entities: "session-80, session-81",
+    evidence: "GPU requested by two sessions",
+    action: "Use cooperative reservations",
+    at: epoch - 3,
+    state: "current",
+  },
+  {
+    kind: "Benchmark queue",
+    severity: "warning",
+    certainty: "confirmed",
+    entities: queue[1].owner,
+    evidence: "Request #41 · Incompatible lease",
+    action: "Wait for admission",
+    at: epoch - 3,
+    state: "current",
+  },
+  {
+    kind: "Owner offline",
+    severity: "warning",
+    certainty: "potential",
+    entities: "session-85",
+    evidence: "Heartbeat timeout",
+    action: "Review the latest checkpoint",
+    at: epoch - 3,
+    state: "current",
+  },
+];
 const settings: Config = {
+  usage: "1",
+  timeout: "120",
+  processGpu: "1",
   profiles: ["Studio"],
   roots: [base],
   interval: "5",
@@ -347,6 +462,30 @@ export function demoApi(
   const id = body.id,
     selected = ops.find((x) => x.id === id);
   switch (route) {
+    case "activity":
+      return {
+        sessions: empty ? [] : sessions,
+        conflicts: empty ? [] : conflicts,
+      };
+    case "sessions":
+      return empty
+        ? []
+        : sessions.filter((s) => !body.session || s.session === body.session);
+    case "process-history": {
+      const p = procs.find(
+        (p) => String(p.pid) === body.pid && p.stamp === body.stamp,
+      );
+      if (!p || empty) return [];
+      return history.map((m, i) => ({
+        ...m,
+        cpu: i
+          ? Math.round((p.cpu || 0) * (1 + Math.sin(i / 5) * 0.35))
+          : p.cpu,
+        ram: p.ram,
+        gpu: p.gpu == null ? null : (p.gpu * (1 + Math.sin(i / 8) * 0.24)) / 10,
+        vram: p.vram,
+      }));
+    }
     case "settings":
       return settings;
     case "config":
@@ -440,6 +579,14 @@ export function demoApi(
             .filter(
               (a) =>
                 (!body.op || a.op === body.op) &&
+                (!body.extension ||
+                  a.path
+                    .toLowerCase()
+                    .endsWith("." + body.extension.toLowerCase())) &&
+                (!body.minBytes ||
+                  (a.bytes != null && a.bytes >= Number(body.minBytes))) &&
+                (!body.since || a.changed >= Number(body.since)) &&
+                (!body.until || a.changed <= Number(body.until)) &&
                 (!body.kind || a.kind === body.kind) &&
                 (!body.project || a.project === body.project) &&
                 a.path.toLowerCase().includes((body.term || "").toLowerCase()),

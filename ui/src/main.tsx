@@ -48,6 +48,7 @@ function SettingsView() {
         <h3>Monitoring</h3>
         {(
           [
+            ["timeout", "Session heartbeat timeout · 5 to 86,400 seconds"],
             ["interval", "Sampling interval · 2 to 60 seconds"],
             ["samples", "Retention · 30 to 17,280 samples"],
             ["exclude", "Excluded folders · comma-separated"],
@@ -82,6 +83,18 @@ function SettingsView() {
             onChange={(e) => save("quiet", e.target.checked ? "1" : "0")}
           />
         </label>
+        {(["processGpu", "usage"] as const).map((k) => (
+          <label key={k}>
+            {k === "processGpu"
+              ? "Process GPU and memory counters"
+              : "Accept reported usage and costs"}
+            <input
+              type="checkbox"
+              checked={c[k] === "1"}
+              onChange={(e) => save(k, e.target.checked ? "1" : "0")}
+            />
+          </label>
+        ))}
         <h3>Claude profiles</h3>
         <p>{c.profiles?.join(" · ") || "No additional profiles"}</p>
         <code>clinical profile "Studio" "D:\Studio\Profile"</code>

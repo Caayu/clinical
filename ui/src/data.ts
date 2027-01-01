@@ -3,7 +3,49 @@ export const DEMO =
   location.hash.startsWith("#demo") ||
   document.documentElement.hasAttribute("data-demo");
 export const now = () => (DEMO ? epoch : Math.floor(Date.now() / 1000));
+export type Session = {
+  agent: string;
+  session: string;
+  provider: string;
+  client: string;
+  state: string;
+  declared: string;
+  source: "declared" | "inferred";
+  started: number;
+  heartbeat: number;
+  activity: number;
+  pid?: number;
+  stamp?: string;
+  project?: string;
+  branch?: string;
+  operation?: string;
+  model?: string;
+  effort?: string;
+  task?: string;
+  milestone?: string;
+  next?: string;
+  output?: string;
+  resource?: string;
+  usage?: Record<string, string>;
+  usageAt?: number;
+  events?: { at: number; action: string; state: string; milestone?: string }[];
+};
+export type Conflict = {
+  kind: string;
+  severity: string;
+  certainty: string;
+  at: number;
+  state: string;
+  entities: string;
+  evidence: string;
+  action: string;
+};
 export type Proc = {
+  stamp?: string;
+  gpu?: number | null;
+  vram?: number | null;
+  shared?: number | null;
+  engine?: string;
   name: string;
   agent: string;
   pid: number;
@@ -44,6 +86,8 @@ export type Lease = {
 };
 export type Live = {
   review?: string;
+  sessions?: Session[];
+  conflicts?: Conflict[];
   pool?: { benchmark: string; interference: Pick<Proc, "name" | "pid">[] };
   history: Metric[];
   processes: Proc[];
@@ -143,6 +187,9 @@ export type Mcp = {
 };
 export type Config = {
   profiles: string[];
+  timeout?: string;
+  usage?: string;
+  processGpu?: string;
   roots: string[];
   interval: string;
   samples: string;
@@ -167,6 +214,9 @@ export const states: Record<string, string> = {
   failed: "Failed",
   unknown: "Unreported",
   active: "Active",
+  waiting: "Waiting",
+  reviewing: "Reviewing",
+  disconnected: "Disconnected",
   queued: "Queued",
   released: "Released",
   cancelled: "Canceled",
@@ -187,7 +237,7 @@ export const time = (n: number) =>
         minute: "2-digit",
       })
     : "—";
-export const bytes = (n: number | null) =>
+export const bytes = (n: number | null | undefined) =>
   n == null
     ? "—"
     : n >= 2 ** 30
@@ -209,7 +259,11 @@ export const tone = (s: string) =>
         : ["unknown", "idle", "cancelled"].includes(s)
           ? ""
           : "amber";
-export async function api<T>(route: string, payload: object = {}): Promise<T> {
+export async function api<T>(
+  route: string,
+  payload: object = {},
+  signal?: AbortSignal,
+): Promise<T> {
   if (DEMO) {
     if (location.hash === "#demo-error") throw Error("Connection unavailable");
     return structuredClone(
@@ -221,6 +275,7 @@ export async function api<T>(route: string, payload: object = {}): Promise<T> {
     ) as T;
   }
   const r = await fetch("/api/" + route, {
+    signal,
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Clinical": "1" },
     body: JSON.stringify(payload),

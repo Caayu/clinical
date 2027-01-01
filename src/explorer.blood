@@ -102,7 +102,7 @@ priv fn catalog(body:str) -> str needs {Win} {
         SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',CASE a.kind WHEN 'Documento' THEN 'Document' WHEN 'Imagem' THEN 'Image' WHEN 'Relatório' THEN 'Report' WHEN 'Executável' THEN 'Executable' WHEN 'Galeria' THEN 'Gallery' WHEN 'Vídeo' THEN 'Video' ELSE a.kind END,'changed',a.changed,'bytes',s.bytes,'cursor',a.changed||':'||a.rowid))
         FROM page CROSS JOIN artifacts a ON a.rowid=page.rid
         LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
-    """,args,true)
+    """,args,!(order=="a.changed DESC" && where_sql=="1" && offset<=96))
 }
 
 priv fn resource_summary() -> str needs {Win} {

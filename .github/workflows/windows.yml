@@ -60,3 +60,7 @@ jobs:
           node tests/visual.mjs
           if ($LASTEXITCODE) { exit 1 }
           node tests/visual.mjs --night
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/registry.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/sessions.mjs

@@ -27,6 +27,8 @@ export const titles = [
 ];
 export type Field = "cpu" | "ram" | "gpu" | "vram" | "disk" | "self";
 export type Target =
+  | { type: "session"; value: import("./data").Session }
+  | { type: "conflict"; value: import("./data").Conflict }
   | { type: "agent"; value: Proc }
   | { type: "project"; value: Project }
   | { type: "op"; value: Operation }
@@ -48,6 +50,11 @@ type View = {
   order: string;
   offset: number;
   expanded?: string[];
+  window?: string;
+  extension?: string;
+  minBytes?: string;
+  since?: string;
+  until?: string;
   full?: Target;
 };
 const initial: View = {
@@ -153,7 +160,11 @@ function useController() {
     if (inFlight.current && !all) return;
     inFlight.current = true;
     try {
-      const state = await api<Live>("live");
+      const [state, activity] = await Promise.all([
+        api<Live>("live"),
+        api<Pick<Live, "sessions" | "conflicts">>("activity"),
+      ]);
+      Object.assign(state, activity);
       setLive(state);
       if (all || (!state.quiet && Date.now() - lastLoad.current > 29500)) {
         const [p, o, m, c] = await Promise.all([
@@ -205,9 +216,14 @@ function useController() {
     return () => window.clearInterval(id);
   }, [live.quiet, config?.interval]);
   useEffect(() => {
-    if (view.page === 5 && !document.hidden)
+    if (
+      (view.page === 5 ||
+        overlay?.type === "metric" ||
+        view.full?.type === "metric") &&
+      !document.hidden
+    )
       api<Metric[]>("history").then(setHistory).catch(fail);
-  }, [view.page, version]);
+  }, [view.page, version, overlay?.type, view.full?.type]);
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
