@@ -13,7 +13,7 @@ priv fn usage_note(key:str,source:str,reason:str) needs {Win} {
 
 // Input is inclusive in the fact table. Reasoning and tool counters are details,
 // never additional terms of a universal sum. Keep provider counters unchanged.
-priv fn usage_put(body:str) -> str needs {Win} {
+priv fn usage_put(body:str,stage:bool=false) -> str needs {Win} {
     if body.len()>16384 || body.contains("\\u0000") || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return "Invalid metadata"}
     let invalid=sql("""
         SELECT 1 WHERE json_type(?1)!='object' OR EXISTS(
@@ -130,9 +130,20 @@ priv fn usage_put(body:str) -> str needs {Win} {
           ?1->>'sequence',coalesce(?1->>'baseline'='zero',0),
           input_all,outp,cr,cw,reasoning,tool,physical,native,shortWrite,longWrite FROM facts RETURNING id
     """,[body.clone(),key.clone(),time.clone(),dims.clone(),issue.clone(),if cumulative {"1"} else {"0"}])
+    if stage && cumulative {
+        exec("INSERT INTO usage_staged SELECT id,stream,seq FROM usage_raw WHERE id=?1",[id])
+        return "accepted"
+    }
     // A late high-water mark can change more than the next delta.
     let filter=if cumulative {
-        "id IN (SELECT b.id FROM usage_raw a JOIN usage_raw b ON b.stream=a.stream AND (b.seq,b.id)>=(a.seq,a.id) WHERE a.id=?1)"
+        """
+          id IN (WITH bounds AS MATERIALIZED (
+            SELECT a.id,a.stream,a.seq,(SELECT c.seq FROM usage_raw c WHERE c.stream=a.stream
+              AND (c.seq,c.id)>(a.seq,a.id) AND c.total>=a.total ORDER BY c.seq,c.id LIMIT 1) hi
+            FROM usage_raw a WHERE a.id=?1)
+          SELECT b.id FROM bounds x JOIN usage_raw b ON b.stream=x.stream
+          WHERE (b.seq,b.id)>=(x.seq,x.id) AND b.seq<=coalesce(x.hi,9223372036854775807))
+        """
     } else {"id=?1"}
     usage_project(filter,[id])
     "accepted"

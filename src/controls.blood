@@ -66,7 +66,7 @@ priv fn usage_policy(name:str,body:str) -> str needs {Win} {
 }
 
 priv fn usage_csv(rows:str) -> str needs {Win} {
-    let keys="id ts provider client profile model agent session project operation input output read write reasoning tool tokens native actual currency estimate issue"
+    let keys="id ts provider client profile model agent session project operation input output read write reasoning tool tokens native actual currency estimate issue metric metricTokens"
     let lines:Vec<str>=[keys.replace(" ",",")]
     for item in std.json.decode<Vec<str>>(sql("SELECT json_group_array(value||'') FROM json_each(?1)",[rows.clone()])) ?? [] {
         let values:Vec<str>=[]

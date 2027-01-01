@@ -48,11 +48,33 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
     if field(body,"query")!="" {filters.push(" AND instr(lower((SELECT info FROM usage_dims WHERE id=v.id)),lower(?1->>'query'))>0")}
     if field(body,"weekday")!="" {filter.push(" AND strftime('%w',wall(f.ts),'unixepoch')=?1->>'weekday'")}
     if field(body,"hour")!="" {filter.push(" AND strftime('%H',wall(f.ts),'unixepoch')=printf('%02d',?1->>'hour')")}
+    // Choose only a known counter expression. Keep the normalized total and
+    // monetary columns intact when changing the analytical metric.
+    let metric=field(body,"metric")
+    let measure=match metric {
+        "" | "tokens"=>"f.total","input"=>"f.inp","output"=>"f.outp","read"=>"f.cr","write"=>"f.cw",
+        "reasoning"=>"f.reasoning","tool"=>"f.tool","native"=>"f.native",
+        "uncached"=>"(f.inp-f.cr-f.cw)","shortWrite"=>"f.shortWrite","longWrite"=>"f.longWrite",
+        _=>return error_json("Unknown token type"),
+    }
+    let focused=measure!="f.total"
     let selected="$filter$filters"
-    if view=="health" {return sql("SELECT json_group_array(json_object('adapter',adapter,'profile',profile,'updated',updated,'records',records,'duplicates',repeats,'invalid',issues,'partial',pending)) FROM usage_status")}
+    if focused {selected.push(" AND $measure IS NOT NULL")}
+    if view=="health" {
+        // Include rows committed before an interrupted import reached its
+        // end-of-source status update. Group rollups once per source.
+        return sql("""
+            WITH retained AS (SELECT v.source,coalesce(v.profile,'default') profile,sum(f.n) records
+              FROM usage_days f JOIN usage_v1 v ON v.id=f.dim GROUP BY 1,2)
+            SELECT json_group_array(json_object('adapter',s.adapter,'profile',s.profile,'updated',s.updated,
+              'records',CASE WHEN s.adapter='generic' THEN s.records ELSE coalesce(r.records,0) END,
+              'duplicates',s.repeats,'invalid',s.issues,'partial',s.pending))
+            FROM usage_status s LEFT JOIN retained r ON r.source=s.adapter AND r.profile=s.profile
+        """)
+    }
     if view=="snapshots" {return sql("SELECT json_group_array(json_object('session',session,'at',seen,'cumulative',json(report))) FROM (SELECT * FROM usage_snapshots ORDER BY id DESC LIMIT $n OFFSET $skip)")}
     if view=="notes" {return sql("SELECT json_group_array(json_object('source',source,'reason',reason,'count',n,'last',latest)) FROM (SELECT source,reason,sum(occurrences) n,max(seen) latest FROM usage_notes GROUP BY source,reason ORDER BY latest DESC LIMIT $n)")}
-    if view=="config" {return sql("SELECT json_object('enabled',coalesce((SELECT value FROM settings WHERE key='usage'),'0'),'files',(SELECT count(*) FROM usage_files),'updated',(SELECT max(updated) FROM usage_files),'issues',(SELECT sum(errors) FROM usage_files),'latest',(SELECT max(ts) FROM usage_facts),'prices',(SELECT count(*) FROM usage_rates),'preview',json(coalesce((SELECT value FROM cache WHERE key='usagePreview'),'[]')))")}
+    if view=="config" {return sql("SELECT json_object('following',coalesce((SELECT value FROM settings WHERE key='usageFollow'),''),'enabled',coalesce((SELECT value FROM settings WHERE key='usage'),'0'),'files',(SELECT count(*) FROM usage_files),'updated',(SELECT max(updated) FROM usage_files),'issues',(SELECT sum(errors) FROM usage_files),'latest',(SELECT max(ts) FROM usage_facts),'prices',(SELECT count(*) FROM usage_rates),'preview',json(coalesce((SELECT value FROM cache WHERE key='usagePreview'),'[]')))")}
     if view=="edits" {return sql("SELECT json_group_array(json_object('event',event,'at',at,'note',note,'assignment',json(info))) FROM (SELECT e.*,d.info FROM usage_edits e JOIN usage_dims d ON d.id=e.dim ORDER BY e.id DESC LIMIT $n)")}
     let raw="FROM usage_facts f JOIN usage_v1 v ON v.id=f.dim"
     if "events export reconcile unassigned".split(" ").contains(view) {
@@ -62,7 +84,7 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         return read_page("""
             SELECT json_group_array(json(row)) FROM (
               SELECT json_object('id',f.id,'ts',f.ts,'seen',r.seen,'info',json(d.info),'issue',f.issue,
-               'event',r.meta->>'event','request',r.meta->>'request','latency',r.meta->>'latencyMs','context',r.meta->>'context','contextLimit',r.meta->>'contextLimit',
+               'metric',?1->>'metric','metricTokens',cast($measure AS TEXT),'event',r.meta->>'event','request',r.meta->>'request','latency',r.meta->>'latencyMs','context',r.meta->>'context','contextLimit',r.meta->>'contextLimit',
                'original',json(r.meta),'actual',actual,'currency',currency,'estimate',estimate,'pricing',json(price),
                'input',cast(f.inp AS TEXT),'output',cast(f.outp AS TEXT),'read',cast(f.cr AS TEXT),'write',cast(f.cw AS TEXT),'reasoning',cast(f.reasoning AS TEXT),'tool',cast(f.tool AS TEXT),'tokens',cast(f.total AS TEXT),'native',cast(f.native AS TEXT),'shortWrite',cast(f.shortWrite AS TEXT),'longWrite',cast(f.longWrite AS TEXT)) row
                FROM usage_facts f INDEXED BY u_recent CROSS JOIN usage_v1 v ON v.id=f.dim
@@ -76,31 +98,32 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
     if view=="checkpoint" {
         return read_page("""
           SELECT json_group_array(json_object('at',at,'operation',op,'state',state,'before',cast(prior as text),'after',cast(later as text))) FROM (
-            SELECT e.at,e.op,e.state,(SELECT sum(f.total) $raw WHERE $selected AND v.operation=e.op AND f.ts<e.at) prior,
-              (SELECT sum(f.total) $raw WHERE $selected AND v.operation=e.op AND f.ts>=e.at) later
+            SELECT e.at,e.op,e.state,(SELECT sum($measure) $raw WHERE $selected AND v.operation=e.op AND f.ts<e.at) prior,
+              (SELECT sum($measure) $raw WHERE $selected AND v.operation=e.op AND f.ts>=e.at) later
              FROM events e WHERE e.op=?1->>'operation' ORDER BY e.id DESC LIMIT min(12,$n))
         """,args,background)
     }
     if view=="distribution" {
         return read_page("""
-          WITH ranked AS (SELECT f.total t,f.ts at_time,row_number() OVER(ORDER BY f.total) pos,count(*) OVER() samples
-           $raw WHERE $selected AND f.total IS NOT NULL AND v.kind='request')
+          WITH ranked AS (SELECT $measure t,f.ts at_time,row_number() OVER(ORDER BY $measure) pos,count(*) OVER() samples
+           $raw WHERE $selected AND $measure IS NOT NULL AND v.kind='request')
           SELECT json_object('n',count(*),'activeMinutes',count(DISTINCT at_time/60),'avg',avg(t),'tokensPerMinute',sum(t)*1.0/count(DISTINCT at_time/60),'max',max(t),'p50',min(t) FILTER(WHERE pos*100>=50*samples),
             'p90',min(t) FILTER(WHERE pos*100>=90*samples),'p95',min(t) FILTER(WHERE pos*100>=95*samples),
             'p99',min(t) FILTER(WHERE pos*100>=99*samples)) FROM ranked
         """,args,background)
     }
-    let detailed=field(body,"grain")=="minute" || num(field(body,"from"))%3600!=0 || num(field(body,"to"))%3600!=0
+    let detailed=metric=="uncached" || field(body,"grain")=="minute" || num(field(body,"from"))%3600!=0 || num(field(body,"to"))%3600!=0
     let exact=sql("SELECT 1 WHERE wall(nullif(?1->>'from',''))%86400!=0 OR wall(nullif(?1->>'to',''))%86400!=0",[body.clone()])=="1"
     let by_hour=field(body,"weekday")!="" || field(body,"hour")!="" || "hour clock dateHour".split(" ").contains(field(body,"grain"))
     let source=if detailed {
         "(SELECT *,1 n,total IS NOT NULL known,issue IS NOT NULL issues,CASE WHEN currency='USD' THEN actual END usd,CASE WHEN currency='BRL' THEN actual END brl,1 minutes FROM usage_facts)"
     } else if by_hour || exact {"usage_hour"} else {"usage_days"}
+    let eligible=if focused && group!="" && group!="time" {"HAVING sum($measure) IS NOT NULL"} else {""}
     let order=if group=="time" {"label DESC"} else {"volume DESC,label"}
     let grouping=if key=="'Total'" {""} else {"GROUP BY label"}
     let summary="""
       WITH axes AS MATERIALIZED (SELECT id,session,agent,kind,project,outcome,parentAgent,parentSession,operation,profile,client,source,quality,model,provider,branch,worktree,workspace,family,repo,task,modelVersion,account,effort,attribution,adapter FROM usage_v1 v WHERE 1 $filters)
-      SELECT $key label,sum(f.total) volume,json_object('name',$key,'events',count(nullif(n,0))+coalesce(sum(n-1),0),'known',sum(known),
+      SELECT $key label,sum($measure) volume,json_object('name',$key,'metric',?1->>'metric','metricTokens',cast(sum($measure) AS TEXT),'events',count(nullif(n,0))+coalesce(sum(n-1),0),'known',sum(known),
         'requests',sum(CASE WHEN v.kind='request' THEN n END),'sessions',count(DISTINCT v.session),'agents',count(DISTINCT v.agent),
         'minutes',sum(minutes),'compactions',sum(CASE WHEN v.kind='compaction' THEN n END),'issues',sum(issues),
         'unassigned',cast(sum(f.total) FILTER(WHERE v.project IS NULL) AS TEXT),'failed',cast(sum(f.total) FILTER(WHERE v.outcome IN ('failed','abandoned')) AS TEXT),
@@ -116,7 +139,7 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         'native',cast(sum(f.native) as text),
         'shortWrite',cast(sum(f.shortWrite) as text),
         'longWrite',cast(sum(f.longWrite) as text)) row
-       FROM $source f JOIN axes v ON v.id=f.dim WHERE $filter $grouping ORDER BY $order LIMIT $n OFFSET $skip
+       FROM $source f JOIN axes v ON v.id=f.dim WHERE $filter $grouping $eligible ORDER BY $order LIMIT $n OFFSET $skip
     """
     read_page("SELECT json_group_array(json(row)) FROM ($summary)",args,background)
 }

@@ -48,3 +48,5 @@ Read-only tools share the `clinical_usage_` prefix. The suffixes are `summary`, 
 ```
 
 `clinical_usage_ingest` requires opt-in and an owned, registered session. The launcher determines the agent and registered provider. Project and operation come from dated links. Supply a stable event or request ID, timestamp, session, semantics and counters as strings. See the [accounting contract](USAGE-ACCOUNTING.md). Do not submit the same activity via another channel without a shared request identity. The existing `clinical_report_usage` contract remains a separate cumulative snapshot.
+
+Use the optional `metric` argument to [select a counter](USAGE.md#select-a-token-type). Results retain the original normalized total alongside `metricTokens`.

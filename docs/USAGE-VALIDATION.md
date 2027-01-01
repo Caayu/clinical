@@ -8,6 +8,7 @@ $env:CLINICAL_PORT = '47654'
 .\scripts\test.ps1 -Http
 node tests/usage.mjs
 node tests/usage-contracts.mjs
+node tests/usage-follow.mjs
 node scripts/demo.mjs
 node scripts/usage-review.mjs --video
 node tests/usage-browser.mjs
@@ -20,6 +21,7 @@ The video option needs the Playwright recording dependency. For a complete distr
 | Evidence | What was checked locally |
 |---|---|
 | `tests/usage.mjs` | 5,200 for both exclusive and inclusive examples. Replays and out-of-order 1,000 / 1,500 / 2,400 / 2,400 reconcile to 2,400. Unknown baseline, new epoch, same-stream regression, high-water recovery, filtered predecessor, conflicting copies and a 15-digit counter |
+| `tests/usage-follow.mjs` | Missing-index upgrade, out-of-order batches across cursor commits, metric selection, reported zeros, missing counters and opt-in follow behavior |
 | Import and assignments | Claude, Codex and Gemini fixtures, repeated import, file rotation, truncation, incomplete tail, malformed records, secret markers, profile isolation, genuine retry, subagent, unknown model, missing timestamp, reassignment, six competing ingestions, rebuild and disjoint project totals |
 | Local calendar | America/Sao_Paulo fixtures on opposite sides of local midnight. Other timezone rules remain a separate validation task |
 | `tests/usage-contracts.mjs` | Export shapes, scoped and read-only STDIO, all 16 usage tools, legacy snapshots, effective price changes, policy, assignment, interruption during 1,800 events, restart, explicit purge, integrity check and simulated write rejection |

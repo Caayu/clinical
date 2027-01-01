@@ -22,7 +22,11 @@ priv fn configure(key: str,value: str) -> str needs { Win } {
         _ => false,
     }
     if !ok {return error_json("Invalid setting")}
-    exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
+    if key=="usage" && value=="0" {
+        exec("BEGIN IMMEDIATE; DELETE FROM settings WHERE key='usageFollow'; INSERT OR REPLACE INTO settings VALUES('usage','0'); COMMIT")
+    } else {
+        exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
+    }
     config()
 }
 priv fn dashboard() -> str needs { Win,std.sys.Env } {

@@ -57,6 +57,17 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
                 exec("DELETE FROM signals WHERE seq IN (SELECT seq FROM (SELECT seq,row_number() OVER(PARTITION BY session ORDER BY seq DESC) rn FROM signals) WHERE rn>250)")
                 exec("DELETE FROM leases WHERE ended IS NOT NULL AND id NOT IN (SELECT id FROM leases ORDER BY id DESC LIMIT 1500); DELETE FROM events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY op ORDER BY id DESC) rn FROM events) WHERE rn>250)")
             }
+            // Reuse the single server-owned index worker. Consent is separate
+            // from MCP ingestion and only covers confirmed default sources.
+            let follow=setting("usageFollow","")
+            if follow!="" && setting("usage","0")=="1" {
+                for adapter in follow.split(" ") {
+                    if quiet() || setting("usageFollow","")!=follow || "${Win.birth(parent)}"!=birth {break}
+                    if "claude codex gemini".split(" ").contains(adapter) {
+                        let _=run_import(sql("SELECT json_object('adapter',?1)",[adapter.clone()]),false)
+                    }
+                }
+            }
             tick+=1
             std.time.sleep(std.time.seconds(5))
         }

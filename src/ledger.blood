@@ -3,7 +3,13 @@ namespace clinical
 // Versioned, additive schema. Raw counters and observed dimensions are immutable.
 // Facts and hourly projections can be replaced without destroying the evidence.
 priv fn usage_init() needs {Win} {
-    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_status'")=="1" {return}
+    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_status'")=="1" {
+        // Early review homes already had usage_status before stream peaks were indexed.
+        if sql("SELECT 1 FROM sqlite_master WHERE type='index' AND name='u_peak'")!="1" {
+            exec("CREATE INDEX IF NOT EXISTS u_peak ON usage_raw(stream,total DESC,seq DESC,id DESC) WHERE stream IS NOT NULL")
+        }
+        return
+    }
     exec("""
         BEGIN IMMEDIATE;
         CREATE TABLE IF NOT EXISTS usage_status(adapter TEXT,profile TEXT,updated INTEGER,records INTEGER,repeats INTEGER,issues INTEGER,pending INTEGER,PRIMARY KEY(adapter,profile));
@@ -102,15 +108,49 @@ priv fn usage_calendar() needs {Win} {
     """)
 }
 
-// A late cumulative reading can change only its own and its immediate successor's deltas.
-priv fn usage_project(where_sql:str,params:Vec<str>) needs {Win} {
+// Rollout archives can interleave long runs of earlier observations. Apply a
+// single ordered window per affected thread instead of replaying the tail for
+// each earlier report. The ordinary append path touches only the staged rows.
+priv fn usage_flush_thread() needs {Win} {
+    if sql("""
+        SELECT 1 FROM usage_staged a WHERE EXISTS (
+          SELECT 1 FROM usage_raw b WHERE b.stream=a.stream AND b.seq>a.seq AND b.id<a.id
+        ) LIMIT 1
+    """)=="1" {
+        exec("""
+            CREATE TEMP TABLE IF NOT EXISTS usage_ordered(id INTEGER PRIMARY KEY,previous INTEGER,prior_seq INTEGER);
+            INSERT INTO usage_ordered
+            WITH changed AS (SELECT stream,min(seq) lo FROM usage_staged GROUP BY stream),
+            ordered AS MATERIALIZED (
+              SELECT x.stream,x.id,x.seq,c.lo,lag(x.seq) OVER w prior_seq,max(x.total) OVER w peak
+              FROM changed c CROSS JOIN usage_raw x INDEXED BY u_stream
+              WHERE x.stream IS NOT NULL AND x.stream=c.stream
+              WINDOW w AS (PARTITION BY x.stream ORDER BY x.seq,x.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+            )
+            SELECT o.id,(SELECT p.id FROM usage_raw p INDEXED BY u_peak WHERE p.stream IS NOT NULL AND p.stream=o.stream
+              AND p.total IS o.peak AND (p.seq,p.id)<(o.seq,o.id) ORDER BY p.seq DESC,p.id DESC LIMIT 1),o.prior_seq
+            FROM ordered o WHERE o.seq>=o.lo;
+        """)
+        usage_project("id IN (SELECT id FROM usage_ordered)",[],true)
+        exec("DELETE FROM usage_ordered")
+    } else {
+        usage_project("id IN (SELECT id FROM usage_staged)",[])
+    }
+    exec("DELETE FROM usage_staged")
+}
+
+// Late cumulative readings can change deltas through the next covering high-water mark.
+priv fn usage_project(where_sql:str,params:Vec<str>,ordered:bool=false) needs {Win} {
+    let previous=if ordered {"(SELECT previous FROM usage_ordered WHERE id=x.id)"}
+        else {"(SELECT p.id FROM usage_raw p INDEXED BY u_peak WHERE p.stream IS NOT NULL AND p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id) ORDER BY p.total DESC,p.seq DESC,p.id DESC LIMIT 1)"}
+    let prior=if ordered {"(SELECT prior_seq FROM usage_ordered WHERE id=x.id)"}
+        else {"(SELECT max(p.seq) FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id))"}
     exec("""
         DELETE FROM usage_facts WHERE id IN (SELECT id FROM usage_raw WHERE $where_sql);
         INSERT INTO usage_facts
         WITH source AS MATERIALIZED (
           SELECT x.*,coalesce((SELECT dim FROM usage_edits WHERE event=x.id ORDER BY id DESC LIMIT 1),x.dim) AS mapped,
-          (SELECT p.id FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id) ORDER BY p.total DESC,p.seq DESC,p.id DESC LIMIT 1) AS previous,
-          (SELECT max(p.seq) FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id)) AS prior_seq
+          $previous AS previous,$prior AS prior_seq
           FROM (SELECT * FROM usage_raw WHERE $where_sql) x
         ), delta AS (
           SELECT x.id,x.ts,x.mapped,x.meta,

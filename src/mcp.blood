@@ -13,7 +13,7 @@ priv fn tool_list(write:bool) -> str needs {Win} {
             "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery objective decisions dependencies evidence approval pid",
             "artifacts" => "term kind",
             "usage_ingest" => usage_fields(),
-            _ => if name.starts_with("usage_") {"workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter from to period group grain query offset cursor before"} else {session_fields(name)},
+            _ => if name.starts_with("usage_") {"workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter from to period group grain metric query offset cursor before"} else {session_fields(name)},
         }
         let writable=tools.len()>=28
         if writable && !write {break}
