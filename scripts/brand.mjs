@@ -15,23 +15,46 @@ async function draw(name,width,height,html){
  await page.screenshot({path:name+'.png'})
 }
 try{
- const ribbons=Array.from({length:26},(_,i)=>'<path d="M'+(1060+i*12)+' -30l-214 345 214 346" fill="none" stroke="'+(i%5===0?'#ff4258':i%2?'#4c2126':'#902b36')+'" stroke-width="'+(i%5===0?6:2)+'"/>').join('')
- for(const [name,h] of [['banner',350],['social',640]]){
- const demo='<svg viewBox="0 0 1280 '+h+'">'+
- '<path d="M68 39h1144 M68 '+(h-39)+'h1144" stroke="#393735"/>'+
- '<g transform="translate(45 '+(h/2-315)+')">'+ribbons+'</g>'+
- '<g transform="translate(68 '+(h/2-88)+')">'+mark.replace('<svg ','<svg width="106" height="106" ')+
- '<text x="130" y="84" fill="white" font-size="95" letter-spacing="-6">Conductor</text>'+
- '<text x="6" y="164" fill="#d1bc8c" font-size="24">Local mission control for AI development</text></g>'+
- (h>400?'<text x="74" y="115" fill="#ff5265" font-size="20">/// BUILT WITH BLOOD</text><text x="74" y="550" fill="#a8a195" font-size="20">WINDOWS x64    /    MIT    /    OPEN SOURCE</text>':'')+'</svg>'
- await draw(media+name,1280,h,demo)
+ const svg=name=>fs.readFileSync('docs/brand/'+name+'.svg','utf8')
+ const size=(s,n)=>s.replace('<svg ','<svg width="'+n+'" ')
+ const scaled=(s,n)=>'<div style="width:'+n+'px">'+s+'</div>'
+ const white='<style>body{background:#fff;color:#17191d}</style>'
+ const print='<style>body{background-color:#fff;background-image:linear-gradient(#c5ced637 1px,transparent 1px),linear-gradient(90deg,#c5ced637 1px,transparent 1px);background-size:28px 28px;color:#17191d}</style>'
+ for(const [name,h] of [['banner',340],['social',640]]){
+  const lines=Array.from({length:30},(_,i)=>'<path d="M815 '+(55+i*10)+' C940 '+(55+i*10)+' 910 '+(350-i*8)+' 1040 '+(350-i*8)+' S1160 '+(55+i*10)+' 1300 '+(55+i*10)+'" stroke="#d71935" stroke-width="1.7" fill="none"/>').join('')
+  await draw(media+name,1280,h,print+'<div style="display:grid;gap:20px;align-content:center;height:100vh;margin-left:66px">'+scaled(svg('day'),615)+'<div style="font:500 28px Segoe UI">Monitor the pulse of your development.</div><div style="color:#ba1130;font-size:22px">Written in Blood.</div></div><svg style="position:absolute;top:'+(h/2-200)+'px;left:0" width="1280" height="400">'+lines+'</svg>')
  }
- await draw(media+'icon',256,256,'<div style="padding:28px">'+mark+'</div>')
- const data=fs.readFileSync(media+'icon.png'),header=Buffer.alloc(22)
- header.writeUInt16LE(1,2);header.writeUInt16LE(1,4);header.writeUInt16LE(1,10);header.writeUInt16LE(32,12);header.writeUInt32LE(data.length,14);header.writeUInt32LE(22,18)
- fs.writeFileSync(media+'conductor.ico',Buffer.concat([header,data]))
- await draw(shots+'x-brand',1280,720,'<div style="display:flex;align-items:center;gap:80px;padding:130px 120px"><div style="width:330px">'+mark+'</div><div style="font-size:85px;letter-spacing:-5px">Conductor<div style="font-size:20px;letter-spacing:0;color:#d1bc8c">OpenMono Kinky / 0.2</div></div></div><div style="margin-left:120px;display:flex;gap:42px;align-items:center">'+[16,24,32,48,96].map(n=>'<div style="width:'+n+'px">'+mark+'</div>').join('')+'</div>')
- for(const [a,b] of [['1366-a-0','before'],['1366-b-0','mission'],['1920-b-0','wide'],['1366-b-7','artifacts'],['x-drawer','inspector']])fs.copyFileSync(shots+a+'.png',media+b+'.png')
+ const icons=[]
+ for(const n of [16,24,32,48,64,128,256,512]){
+  await draw(media+'icon-'+n,n,n,white+size(mark,n))
+  if(n<=256)icons.push([n,fs.readFileSync(media+'icon-'+n+'.png')])
+ }
+ fs.copyFileSync(media+'icon-256.png',media+'icon.png')
+ const header=Buffer.alloc(6+icons.length*16)
+ header.writeUInt16LE(1,2);header.writeUInt16LE(icons.length,4)
+ let offset=header.length
+ icons.forEach(([n,bytes],i)=>{
+  const start=6+16*i
+  header[start]=header[start+1]=n%256
+  header.writeUInt16LE(1,start+4);header.writeUInt16LE(32,start+6);header.writeUInt32LE(bytes.length,start+8);header.writeUInt32LE(offset,start+12);offset+=bytes.length
+ })
+ fs.writeFileSync(media+'clinical.ico',Buffer.concat([header,...icons.map(i=>i[1])]))
+ for(const [i,title] of ['Wave C','Caliper','Circulation','Wordmark','Aperture'].entries()){
+  const id='abcde'[i],symbol=svg(id)
+  let panel=''
+  for(const dark of [false,true]){
+   const ink=dark?'#ff566c':'#d71935',color=dark?'#ffffff':'#17191d'
+   const graphic=symbol.replaceAll('#d71935',ink)
+   panel+='<div style="width:50%;height:100%;display:flex;flex-direction:column;justify-content:space-between;background:'+(dark?'#090909':'white')+';color:'+color+';padding:38px"><div>'+id.toUpperCase()+'   /   '+title+'  ·  '+(dark?'Night':'Day')+' Shift</div><div style="align-self:center">'+scaled(graphic,300)+'</div><div style="display:flex;align-items:center;gap:25px">'+scaled(graphic,96)+scaled(svg('wordmark').replace('#17191D',color),410)+'</div><div style="display:flex;gap:46px;align-items:center">'+[16,24,32,48,64,128].map(n=>scaled(graphic,n)).join('')+'</div></div>'
+  }
+  await draw(shots+'x-logo'+id.toUpperCase(),1600,930,'<div style="display:flex;height:100vh">'+panel+'</div>')
+ }
+ await draw(shots+'x-brand',1520,860,white+'<div style="padding:60px">'+scaled(svg('day'),700)+'<div style="display:flex;align-items:center;gap:28px">'+[16,24,32,48,64,128,256,512].map(n=>scaled(mark,n)).join('')+'</div>Icon sizes · 16 / 24 / 32 / 48 / 64 / 128 / 256 / 512</div>')
+ const {execFileSync}=await import('node:child_process')
+ const help=execFileSync('./clinical.exe',['--help'],{encoding:'utf8'})
+ await draw(shots+'x-cli',1366,768,'<pre style="font:24px/2 Kinky;padding:68px;white-space:pre-wrap"><span style="color:#ff5265">&gt; clinical --help</span>\n'+help.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre>')
+ fs.copyFileSync(media+'banner.png',shots+'x-banner.png')
+ for(const [a,b] of [['1366-n-0','night'],['1366-a-0','before'],['1366-b-0','mission'],['1920-b-0','wide'],['1366-b-7','artifacts'],['x-drawer','inspector']])fs.copyFileSync(shots+a+'.png',media+b+'.png')
  fs.copyFileSync(media+'social.png',shots+'x-social.png')
  const readme=marked.parse(fs.readFileSync('README.md','utf8')).replace(/src="(?:\.\/)?docs\/media\/([a-z]+\.png)"/g,(_,file)=>'src="data:image/png;base64,'+fs.readFileSync(media+file).toString('base64')+'"')
  await page.setViewportSize({width:1250,height:940})

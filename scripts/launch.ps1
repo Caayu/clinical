@@ -9,24 +9,30 @@ function Test-LocalPanel([string]$Address, [string]$Expected) {
 }
 $base='http://127.0.0.1:47631'
 $hasPanel=Test-LocalPanel "$base/health" 'conductor-001'
-if ($Review -or (!$env:CONDUCTOR_PORT -and !$env:CONDUCTOR_HOME -and $hasPanel -and !(Test-LocalPanel "$base/candidate" 'conductor-002'))) {
-    $env:CONDUCTOR_PORT='47632'
+if ($Review -or (!$env:CLINICAL_PORT -and !$env:CLINICAL_HOME -and $hasPanel -and !(Test-LocalPanel "$base/candidate" 'clinical-002'))) {
+    $env:CLINICAL_PORT='47632'
+    $env:CLINICAL_HOME=Join-Path $env:LOCALAPPDATA 'Clinical-Review'
+    $env:CLINICAL_REVIEW='1'
 }
-if (!$env:CONDUCTOR_PORT) { $env:CONDUCTOR_PORT='47631' }
-$port=[int]$env:CONDUCTOR_PORT
-if ($port -lt 1024 -or $port -gt 65535) {throw 'Porta invalida'}
+if (!$env:CLINICAL_PORT) { $env:CLINICAL_PORT=if($env:CONDUCTOR_PORT){$env:CONDUCTOR_PORT}else{'47631'} }
+if(!$env:CLINICAL_HOME -and $env:CONDUCTOR_HOME){throw 'Set CLINICAL_HOME to an isolated destination before launching.'}
+$port=[int]$env:CLINICAL_PORT
+if ($port -lt 1024 -or $port -gt 65535) {throw 'Port invalid'}
 $url = "http://127.0.0.1:$port"
-if (!(Test-LocalPanel "$url/candidate" 'conductor-002')) {
+if (!(Test-LocalPanel "$url/candidate" 'clinical-002')) {
     $arguments='serve'
-    if ($hasPanel -and $port -ne 47631 -and !$env:CONDUCTOR_HOME) { $arguments='serve --companion' }
-    $server = Start-Process -FilePath "$PWD\conductor.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if ($Review -or !$env:CLINICAL_HOME -or $env:CLINICAL_REVIEW) {
+        & "$PWD\clinical.exe" migrate
+        if ($LASTEXITCODE -notin 0,3) { throw 'Snapshot migration failed.' }
+    }
+    $server = Start-Process -FilePath "$PWD\clinical.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
     for ($i=0; $i -lt 30; $i++) {
         Start-Sleep -Milliseconds 150
-        if (Test-LocalPanel "$url/candidate" 'conductor-002') { break }
-        if ($server.HasExited) { throw "Porta $port indisponivel" }
+        if (Test-LocalPanel "$url/candidate" 'clinical-002') { break }
+        if ($server.HasExited) { throw "Port $port unavailable" }
     }
 }
-if (!(Test-LocalPanel "$url/candidate" 'conductor-002')) { throw 'Servidor indisponivel' }
+if (!(Test-LocalPanel "$url/candidate" 'clinical-002')) { throw 'Server unavailable' }
 if (!$Headless) {
     Start-Process -FilePath $url
     if ($Review) { Start-Process -FilePath "$PWD\review\index.html" }
