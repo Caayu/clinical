@@ -1,0 +1,108 @@
+namespace conductor
+
+// All calls to advance are inside the same BEGIN IMMEDIATE as the mutation.
+priv fn advance() needs { Win } {
+    exec("UPDATE leases SET state='expired',ended=unixepoch(),reason='TTL' WHERE state IN ('active','queued') AND expires<=unixepoch()")
+    let live=sql("SELECT json_group_array(json_array(cast(id as text),cast(pid as text),birth)) FROM leases WHERE pid>0 AND state IN ('active','queued')")
+    for row in std.json.decode<Vec<Vec<str>>>(live) ?? [] {
+        let pid=num(row[1]).to_u32()
+        if "${Win.birth(pid)}"!=row[2] {
+            exec("UPDATE leases SET state='abandoned',ended=unixepoch(),reason='Processo encerrado' WHERE id=?1",[row[0].clone()])
+        }
+    }
+    let external=setting("external","warn")
+    let queue=sql("SELECT json_group_array(cast(id as text)) FROM (SELECT id FROM leases WHERE state='queued' ORDER BY priority DESC,id)")
+    for id in std.json.decode<Vec<str>>(queue) ?? [] {
+        exec("""
+            UPDATE leases AS q SET reason=CASE
+            WHEN EXISTS(SELECT 1 FROM leases a WHERE a.id<>q.id AND
+                (a.resource=q.resource OR a.resource='benchmark' OR q.resource='benchmark') AND
+                (a.mode='exclusive' OR q.mode='exclusive') AND
+                (a.state='active' OR (a.state='queued' AND (a.priority>q.priority OR (a.priority=q.priority AND a.id<q.id)))))
+                THEN 'Reserva incompatível'
+            WHEN ?2='block' AND q.resource IN ('benchmark','godot','blender','render','gpu') AND
+                (SELECT max(at) FROM samples)>unixepoch()-60 AND EXISTS(
+                    SELECT 1 FROM json_each((SELECT value FROM cache WHERE key='processes'))
+                    WHERE (lower(value->>'name') LIKE 'godot%.exe' AND q.resource IN ('benchmark','godot','gpu'))
+                    OR (lower(value->>'name')='blender.exe' AND q.resource IN ('benchmark','blender','render','gpu')))
+                THEN 'Processo externo observado'
+            ELSE '' END WHERE id=?1;
+            UPDATE leases SET state='active',started=unixepoch(),expires=unixepoch()+ttl WHERE id=?1 AND reason='';
+        """,[id.clone(),external.clone()])
+    }
+}
+priv fn schedule() needs { Win } {
+    exec("BEGIN IMMEDIATE")
+    advance()
+    exec("COMMIT")
+}
+priv fn leases(filter: str,n: u64) -> str needs { Win } {
+    sql("""
+        SELECT json_group_array(json_object('id',id,'resource',resource,'owner',owner,'mode',mode,'priority',priority,'created',created,'started',started,'expires',expires,'state',state,'reason',reason,'pid',pid,'ended',ended,'code',code))
+        FROM (SELECT * FROM leases WHERE ?1='' OR id=?1 ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,CASE WHEN state='queued' THEN priority END DESC,CASE WHEN state='queued' THEN id END,id DESC LIMIT $n)
+    """,[filter.clone()])
+}
+priv fn request(resource: str,owner: str,mode: str,priority: u64,ttl: u64,track: bool) -> str needs { Win } {
+    if !valid_id(resource) || (mode!="exclusive" && mode!="shared") || (resource=="benchmark" && mode!="exclusive") || ttl<2 || ttl>86400 || priority>9 { return "" }
+    let pid=if track {Win.pid()} else {0u32}
+    let birth=if track {Win.birth(pid)} else {0u64}
+    let id=sql("""
+        BEGIN IMMEDIATE;
+        INSERT INTO leases(resource,owner,mode,priority,created,expires,ttl,pid,birth,state,reason)
+        VALUES(?1,?2,?3,?4,unixepoch(),unixepoch()+?5,?5,?6,?7,'queued','');
+        SELECT last_insert_rowid();
+    """,[resource.clone(),owner.clone(),mode.clone(),"$priority","$ttl","$pid","$birth"])
+    advance()
+    exec("COMMIT")
+    id.clone()
+}
+priv fn change_lease(id: str,owner: str,action: str,code: u64=0) -> str needs { Win } {
+    exec("BEGIN IMMEDIATE")
+    advance()
+    let ok=sql("""
+        UPDATE leases SET state=CASE WHEN ?3='heartbeat' THEN state ELSE ?3 END,
+            expires=CASE WHEN ?3='heartbeat' THEN unixepoch()+ttl ELSE expires END,
+            ended=CASE WHEN ?3='heartbeat' THEN NULL ELSE unixepoch() END,
+            code=CASE WHEN ?3='finished' THEN ?4 ELSE NULL END
+        WHERE id=?1 AND owner=?2 AND state IN ('active','queued');
+        SELECT changes()
+    """,[id.clone(),owner.clone(),action.clone(),"$code"])
+    advance()
+    exec("COMMIT")
+    if ok!="1" { return error_json("Reserva expirada, inexistente ou de outro cliente") }
+    leases(id,1)
+}
+priv fn execute(program: str,args: Vec<str>,id: str,owner: str) -> u8 needs { Win,std.sys.Host } {
+    let c=std.sys.command(program)
+    c.args=args.clone()
+    let options=std.sys.SpawnOptions {stdin:.Inherit, stdout:.Inherit, stderr:.Inherit, own_group:false,reset_sigpipe:false}
+    let spawned: Option<std.sys.IoChild> = try std.sys.spawn_io(c,options)
+    let .Some(child)=move spawned else { return 127 }
+    let tick=0u64
+    loop {
+        let state=child.try_wait() ?? .Some(.Unknown)
+        if state is .Some(_) {break}
+        std.time.sleep(std.time.millis(100))
+        tick+=1
+        if tick%50==0 { let _=change_lease(id,owner,"heartbeat") }
+    }
+    let exit=child.close_exit() ?? .Unknown
+    if exit is .Code {code} {return code}
+    126
+}
+priv fn run_exclusive(a: Vec<str>) -> u8 needs { Win,std.sys.Host } {
+    if at(a,1)!="--exclusive" || at(a,3)!="--" || a.len()<5 { return 2 }
+    let owner="run-${Win.pid()}"
+    let id=request(a[2],owner,"exclusive",5,30,true)
+    if id=="" {return 2}
+    loop {
+        let state=sql("SELECT state FROM leases WHERE id=?1",[id.clone()])
+        if state=="active" {break}
+        if state!="queued" {return 3}
+        std.time.sleep(std.time.millis(400))
+        let _=change_lease(id,owner,"heartbeat")
+    }
+    let status=execute(a[4],a.slice(5,a.len()),id,owner)
+    let _=change_lease(id,owner,"finished",status.to_u64())
+    status
+}

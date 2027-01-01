@@ -17,6 +17,18 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "queue" => {schedule(); output(leases("",100))},
+        "reserve" => {
+            let id=request(at(a,1),"cli",at(a,4,"exclusive"),num(at(a,3,"5")),num(at(a,2,"300")),false)
+            if id=="" {output(error_json("Recurso, TTL, modo ou prioridade inválido")); return 2}
+            output(leases(id,1))
+        },
+        "release" | "heartbeat" | "cancel" => {
+            let res=change_lease(at(a,1),"cli",if cmd=="release" {"released"} else if cmd=="cancel" {"cancelled"} else {"heartbeat"})
+            output(res)
+            if !field(res,"error").is_empty() {return 2}
+        },
+        "run" => return run_exclusive(a),
         "report" | "checkpoint" => {
             let body=if cmd=="report" { std.sys.Fs.read_text(at(a,1)) ?? "" } else {
                 sql("SELECT json_object('id',?1,'project',?2,'state',?3,'milestone',?4,'next',?5,'tests',?6,'pending',?7)",[at(a,1),clean(at(a,2)),at(a,3),at(a,4),at(a,5),at(a,6),at(a,7)])

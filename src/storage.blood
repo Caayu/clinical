@@ -55,6 +55,16 @@ priv fn init() needs { Win, std.sys.Env } {
             COMMIT;
         """, [default_root()])
     }
+    if sql("PRAGMA user_version")=="1" {
+        exec("""
+            BEGIN IMMEDIATE;
+            CREATE INDEX IF NOT EXISTS art_project ON artifacts(project);
+            CREATE INDEX IF NOT EXISTS lease_state ON leases(state,resource);
+            DELETE FROM operations WHERE origin!='report' AND id GLOB '[0-9]*';
+            PRAGMA user_version=2;
+            COMMIT;
+        """)
+    }
 }
 priv fn default_root() -> str needs { std.sys.Env } {
     std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects").replace("/","\\")
