@@ -77,6 +77,7 @@ priv fn index_project(root: str,path: str,name: str) needs { Win,std.sys.Host } 
     let info=Inventory {git:revision(path)}
     let stack: Vec<str>=[path.clone()]
     let arts: Vec<Vec<str>>=[]
+    let images=0u64
     let excludes = setting("exclude","").split(",")
     while !stack.is_empty() {
         let dir=stack.pop() ?? ""
@@ -99,6 +100,7 @@ priv fn index_project(root: str,path: str,name: str) needs { Win,std.sys.Host } 
                 }
             }
             let kind=artifact(n)
+            if kind=="Imagem" { images+=1; if images>3500 { continue } }
             if !kind.is_empty() && arts.len()<5000 { arts.push([full.clone(),kind.clone(),row[3].clone()]) }
         }
         if info.files>250000 { info.partial=true; break }

@@ -8,7 +8,7 @@ priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
     """,[term.clone(),kind.clone()])
 }
 priv fn config() -> str needs { Win } {
-    sql("SELECT json_object('roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
+    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
       [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude","")])
 }
 priv fn configure(key: str,value: str) -> str needs { Win } {
@@ -32,9 +32,10 @@ priv fn dashboard() -> str needs { Win } {
     let idx=json(cached("index","idle"))
     "{\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx}"
 }
-priv fn api(path: str,body: str) -> str needs { Win } {
+priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
     match path {
+        "/api/folder" | "/api/preview" => artifact_action(field(body,"path"),path=="/api/preview"),
         "/api/live" => dashboard(),
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
@@ -54,10 +55,10 @@ priv fn api(path: str,body: str) -> str needs { Win } {
     }
 }
 priv fn send(status: str,mime: str,content: str) needs { Win } {
-    Win.send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${content.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n\r\n")
+    Win.send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${content.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n\r\n")
     Win.send(content)
 }
-priv fn handle(html: str,js: str,css: str) -> bool needs { Win } {
+priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
     let req=""
     while !req.contains("\r\n\r\n") {
         let part=result(Win.recv())

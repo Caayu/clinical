@@ -1,0 +1,63 @@
+namespace conductor
+
+priv fn export_reports() -> str needs {Win} {
+    sql("""
+        SELECT json_object('format',1,'reports',json_group_array(json_set(details,'$.id',op,'$.agent',agent,'$.state',e.state,'$.project',project,'$.at',at,'$.priority',priority)))
+        FROM (SELECT * FROM events ORDER BY id) e JOIN operations o ON op=o.id
+    """)
+}
+priv fn import_reports(path:str) -> str needs {Win,std.sys.Host} {
+    let raw=read_small(clean(path))
+    if sql("SELECT json_valid(?1)",[raw.clone()])!="1" {return error_json("JSON inválido ou arquivo maior que 512 KiB")}
+    let list=sql("""
+        SELECT json_group_array(value) FROM json_each(?1,'$.reports')
+        WHERE type='object' AND ?1->>'format'=1
+    """,[raw.clone()])
+    let rows=sql("SELECT json_group_array(cast(value as text)) FROM json_each(?1)",[list.clone()])
+    let records=std.json.decode<Vec<str>>(rows) ?? []
+    if records.len()==0 || "${records.len()}"!=sql("SELECT json_array_length(?1,'$.reports')",[raw.clone()]) {return error_json("Formato inválido")}
+    for row in records {
+        let id=field(row,"id")
+        let p=field(row,"project")
+        if !valid_id(id) || !state_ok(field(row,"state")) || !valid_id(field(row,"agent").replace(" ","_")) ||
+            !allowed(p) || row.len()>16384 || sql("SELECT 1 FROM projects WHERE path=?1",[p.clone()])!="1" ||
+            sql("SELECT 1 FROM operations WHERE id=?1 AND (origin IN ('report','import') OR project!=?2)",[id.clone(),p.clone()])=="1" {
+            return error_json("Operação inválida, projeto desconhecido ou ID já reportado")
+        }
+    }
+    exec("BEGIN IMMEDIATE")
+    for row in records {
+        let id=field(row,"id")
+        let project=field(row,"project")
+        let git=snapshot(project)
+        exec("""
+            INSERT INTO operations VALUES(?1,?2,?3,unixepoch(),unixepoch(),?4,0,'import','')
+            ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated,origin='import',owner=excluded.owner WHERE operations.origin!='report' AND operations.project=excluded.project;
+            INSERT INTO events(op,agent,at,state,details,git)
+            SELECT ?1,?3,coalesce(cast(?5->>'at' as integer),unixepoch()),?4,json_remove(?5,'$.project','$.id','$.agent','$.at','$.state'),?6 WHERE changes()=1
+        """,[id.clone(),project.clone(),field(row,"agent"),field(row,"state"),row.clone(),git.clone()])
+    }
+    exec("COMMIT")
+    "{\"imported\":${records.len()}}"
+}
+priv fn backup() -> str needs {Win,std.sys.Env} {
+    let base=std.os.env("CONDUCTOR_HOME") ?? clean(std.path.join(std.os.env("LOCALAPPDATA") ?? "","Conductor"))
+    let file="$base\\backup-${sql("SELECT unixepoch()")}-${Win.pid()}.sqlite"
+    exec("VACUUM INTO ?1",[file.clone()])
+    file.clone()
+}
+priv fn clean_history() needs {Win} {
+    exec("""
+        BEGIN IMMEDIATE;
+        DELETE FROM samples WHERE at<unixepoch()-86400;
+        DELETE FROM leases WHERE ended<unixepoch()-604800;
+        DELETE FROM events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY op ORDER BY id DESC) rn FROM events) WHERE rn>50);
+        COMMIT;
+        PRAGMA optimize;
+    """)
+}
+priv fn profile(label:str,dir:str) -> str needs {Win} {
+    if !valid_id(label.replace(" ","_")) || Win.kind(dir)!=2 {return error_json("Perfil inválido")}
+    exec("INSERT OR REPLACE INTO settings VALUES('profile.'||?1,?2)",[label.clone(),dir.clone()])
+    config()
+}

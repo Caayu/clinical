@@ -57,6 +57,9 @@ priv fn inspect_mcp() needs {Win,std.sys.Host} {
     read_config(mut endpoints,user,"Usuário","Gemini",".gemini\\settings.json")
     let claude=std.os.env("CLAUDE_CONFIG_DIR") ?? "$user\\.claude"
     read_config(mut endpoints,claude,"Perfil","Claude Code","settings.json")
+    for label in std.json.decode<Vec<str>>(sql("SELECT json_group_array(key) FROM settings WHERE key LIKE 'profile.%'")) ?? [] {
+        read_config(mut endpoints,setting(label,""),label,"Claude Code","settings.json")
+    }
     for path in std.json.decode<Vec<str>>(sql("SELECT json_group_array(path) FROM projects")) ?? [] {
         if !allowed(path) {continue}
         let parts=path.split("\\")

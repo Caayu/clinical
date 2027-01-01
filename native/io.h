@@ -72,3 +72,20 @@ size_t cd_changes(const char *s,size_t n,unsigned i){
     if(!arm(w)){CloseHandle(w->h);w->h=NULL;}
     return used;
 }
+
+#include <shellapi.h>
+int cd_folder(const char *s,size_t n){
+    wchar_t path[4096],explorer[MAX_PATH+20];
+    if(!wide(s,n,path,4096)||!attributes(path))return 0;
+    wchar_t *cut=wcsrchr(path,L'\\');
+    if(!cut)return 0;
+    *cut=0;
+    if(!(attributes(path)&FILE_ATTRIBUTE_DIRECTORY))return 0;
+    UINT len=GetWindowsDirectoryW(explorer,MAX_PATH);
+    if(!len||len>=MAX_PATH)return 0;
+    wcscat(explorer,L"\\explorer.exe");
+    wchar_t arg[4100];
+    swprintf(arg,4100,L"\"%ls\"",path);
+    return (INT_PTR)ShellExecuteW(NULL,L"open",explorer,arg,NULL,SW_SHOWNORMAL)>32;
+}
+

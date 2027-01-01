@@ -1,0 +1,3 @@
+[mcp_servers.conductor]
+command = 'C:\Users\kaio-\projects\conductor\conductor.exe'
+args = ["mcp"]

@@ -7,6 +7,7 @@ priv extern service Win {
     fn send(data: [u8]) = "cd_send"
     fn end() = "cd_end"
     fn changes(root: [u8], index: u32) -> u64 = "cd_changes"
+    fn folder(path: [u8]) -> i32 = "cd_folder"
     fn metrics() -> u64 = "cd_metrics"
     fn dir(path: [u8]) -> u64 = "cd_dir"
     fn kind(path: [u8]) -> i32 = "cd_kind"

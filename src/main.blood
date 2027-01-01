@@ -17,6 +17,11 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "profile" => output(profile(at(a,1),clean(at(a,2)))),
+        "backup" => output(backup()),
+        "export" => output(export_reports()),
+        "import" => output(import_reports(at(a,1))),
+        "cleanup" => { if at(a,1)!="--confirm" {return 2}; clean_history(); output("OK") },
         "mcp" => {
             let who=at(a,2)
             if at(a,1)=="--agent" && valid_id(who) {stdio("mcp-$who")} else {stdio("")}
@@ -78,7 +83,7 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
         },
         "roots" => output(roots()),
         "status" => output(sql("SELECT json_object('version','0.1.0','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("Conductor 0.1.0 | status · roots"),
+        _ => output("Conductor 0.1.0\nserve | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nConsulte docs/CLI.md"),
     }
     0
 }

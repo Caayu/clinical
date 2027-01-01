@@ -22,8 +22,9 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
                     let parts=lower(line).split("\\")
                     let name=at(parts,0)
                     let item=at(parts,1)
+                    if name=="*" {cache("overflow","1"); continue}
                     if (ignore(item) && !(item==".git" && (line.ends_with("HEAD") || line.ends_with("index")))) || ignore(name) {continue}
-                    unique(mut dirty,lower("$r\\$name"))
+                    if !dirty.contains(lower("$r\\$name")) { unique(mut dirty,lower("$r\\$name")) } else {continue}
                     if sql("SELECT 1 FROM projects WHERE path=?1",[r.clone()])=="1" { unique(mut dirty,lower(r)) }
                 }
             }

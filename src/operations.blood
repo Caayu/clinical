@@ -59,6 +59,7 @@ priv fn snapshot(path: str) -> str needs { Win } {
     sql("SELECT coalesce((SELECT json_set(info->'$.git','$.scanned',scanned) FROM projects WHERE path=?1),'{}')",[path.clone()])
 }
 priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
+    if body.len()>16384 || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("JSON inválido ou grande demais")}
     let id=field(body,"id")
     let state=field(body,"state")
     let path=clean(field(body,"project"))

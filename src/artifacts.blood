@@ -1,0 +1,25 @@
+namespace conductor
+
+priv fn artifact_action(path:str,preview:bool) -> str needs {Win,std.sys.Host} {
+    let project=sql("SELECT project FROM artifacts WHERE path=?1",[path.clone()])
+    if project=="" || !allowed(project) || !path.starts_with("$project\\") || Win.kind(path)!=1 {
+        return error_json("Artefato ausente ou caminho inválido")
+    }
+    if !preview {
+        if Win.folder(path)==0 { return error_json("Pasta indisponível") }
+        return "{\"ok\":true}"
+    }
+    let n=lower(path)
+    let mime=if n.ends_with(".png") {"png"} else if n.ends_with(".jpg") {"jpeg"} else if n.ends_with(".webp") {"webp"} else {return error_json("Formato sem prévia")}
+    let st=try std.sys.Fs.lstat(path)
+    if st is .Ok(info) {
+        if info.len<4_194_304 && info.nlink==1 {
+            let bytes=std.sys.Fs.read(path) ?? []
+            if !bytes.is_empty() {
+                let content=std.enc.base64_str(bytes,.Standard)
+                return "{\"src\":\"data:image/$mime;base64,$content\"}"
+            }
+        }
+    }
+    error_json("Prévia limitada a 4 MiB e arquivos locais sem links")
+}
