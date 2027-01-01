@@ -2,7 +2,12 @@ import { useState } from "react";
 import { day, fmt, label, pct, type Row } from "./store";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 
-type Chart = { rows: Row[]; pick: (name: string) => void; exact: boolean };
+type Chart = {
+  metric?: string;
+  rows: Row[];
+  pick: (name: string) => void;
+  exact: boolean;
+};
 const stamp = (date: string) => +new Date(date + "T12:00:00") / 1000;
 const shortDate = (date: string) =>
   new Date(stamp(date) * 1000).toLocaleDateString("en-US", {
@@ -36,24 +41,40 @@ export function Mix({ row }: { row: Row }) {
     </span>
   );
 }
-export function Trace({ rows, pick, exact }: Chart) {
+export function Trace({ rows, pick, exact, metric }: Chart) {
   const [focus, set] = useState<number | null>(null);
-  const list = rows.slice(0, 60).reverse();
+  const list = rows
+    .filter((r) => r.tokens != null)
+    .slice(0, 60)
+    .reverse();
   const peak = Math.max(1, ...list.map((r) => Number(r.tokens) || 0));
   const unit = Math.pow(10, Math.floor(Math.log10(peak)) - 1),
     scale = Math.ceil(peak / unit / 2) * unit * 2;
   const x = (i: number) => ((i + 0.5) * 900) / Math.max(1, list.length),
     y = (n: number) => 180 - (180 * n) / scale;
   const current = focus == null ? null : list[focus];
-  const missing = list.some(
-    (r) =>
-      r.input == null ||
-      r.output == null ||
-      r.read == null ||
-      r.write == null ||
-      parts(r).reduce((a, b) => a + b, 0) !== Number(r.tokens),
-  );
-  const series = missing ? ["Normalized total"] : layers;
+  const missing =
+    !!metric ||
+    list.some(
+      (r) =>
+        r.input == null ||
+        r.output == null ||
+        r.read == null ||
+        r.write == null ||
+        parts(r).reduce((a, b) => a + b, 0) !== Number(r.tokens),
+    );
+  const series = missing ? [metric || "Normalized total"] : layers;
+  if (!list.length)
+    return (
+      <section className="u-trace">
+        <div className="u-title">
+          <strong>Token flow</strong>
+        </div>
+        <p className="u-note">
+          No reported values for {metric || "normalized tokens"}.
+        </p>
+      </section>
+    );
   const bins = list.map((r) => (missing ? [+r.tokens || 0] : parts(r)));
   const height = (i: number, j: number) =>
     y(bins[i].slice(0, j).reduce((a, b) => a + b, 0));
@@ -186,8 +207,9 @@ export function Trace({ rows, pick, exact }: Chart) {
       </div>
       <div className="u-footer">
         {gaps ? "Gaps excluded" : "Daily totals"} ·{" "}
-        {missing ? "Incomplete breakdown" : "Input includes cached tokens"}
-        <b>Peak {fmt(peak, exact)}</b>
+        {metric ||
+          (missing ? "Incomplete breakdown" : "Input includes cached tokens")}
+        <b>Peak {fmt(Math.max(...list.map((r) => Number(r.tokens))), exact)}</b>
       </div>
     </section>
   );
@@ -198,13 +220,14 @@ export function Rank({
   exact,
   name,
   title,
+  metric,
 }: { name: string; title?: string } & Chart) {
   const top = Math.max(1, ...rows.map((x) => Number(x.tokens)));
   return (
-    <section className="u-rank">
+    <section className="u-rank" data-exact={exact}>
       <div className="u-title">
         <strong>{title || "Top " + label(name).toLowerCase() + "s"}</strong>
-        <small>Tokens</small>
+        <small title={metric || "Tokens"}>{metric || "Tokens"}</small>
       </div>
       {rows.slice(0, 5).map((x, i) => (
         <button
@@ -232,7 +255,9 @@ export function Rank({
 export function Heat({
   rows,
   pick,
+  metric,
 }: {
+  metric?: string;
   rows: Row[];
   pick: (day: number, h: number) => void;
 }) {
@@ -242,7 +267,7 @@ export function Heat({
     <section className="u-heat">
       <div className="u-title">
         <strong>Hourly intensity</strong>
-        <small>Local time · tokens</small>
+        <small>Local time · {metric || "tokens"}</small>
       </div>
       <div className="u-gridheat">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => (
@@ -282,7 +307,7 @@ export function Heat({
     </section>
   );
 }
-export function Calendar({ rows, pick, exact }: Chart) {
+export function Calendar({ rows, pick, exact, metric }: Chart) {
   const lookup = new Map(rows.map((r) => [r.name, r.tokens])),
     years = Array.from(new Set(rows.map((r) => +r.name.slice(0, 4))));
   const max = Math.max(1, ...rows.map((r) => Number(r.tokens)));
@@ -322,7 +347,15 @@ export function Calendar({ rows, pick, exact }: Chart) {
             <div className="u-title">
               <CalendarDays />
               <strong>{year}</strong>
-              <small>Daily tokens · peak {fmt(max, exact)}</small>
+              <small>
+                Daily {metric || "tokens"} · peak{" "}
+                {fmt(
+                  rows.some((r) => r.tokens != null)
+                    ? Math.max(...rows.map((r) => Number(r.tokens)))
+                    : null,
+                  exact,
+                )}
+              </small>
             </div>
             <div className="u-scroll">
               <div className="u-year">

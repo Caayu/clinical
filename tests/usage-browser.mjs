@@ -55,6 +55,34 @@ try{
   return frames
  })
  console.log('Chart focus through two frames',stats(times))
+ const counter=p.getByLabel('Token type',{exact:true})
+ for(const width of [1366,2560]){
+  await p.setViewportSize({width,height:1080})
+  for(const metric of ['read','output']){
+   await counter.selectOption(metric)
+   await p.locator('.u-scope').waitFor()
+   await p.locator('.u-hit').first().waitFor()
+   const ranks=await p.locator('.u-three .u-rank').evaluateAll(cards=>cards.map(card=>{
+    const bounds=card.getBoundingClientRect()
+    return {top:bounds.top,height:bounds.height,bars:Array.from(card.querySelectorAll('button i'),n=>{
+     const r=n.getBoundingClientRect()
+     return [Math.round(r.left-bounds.left),Math.round(r.width),Math.round(r.top-bounds.top)]
+    })}
+   }))
+   assert.equal(ranks.length,3)
+   assert.equal(new Set(ranks.map(x=>x.top)).size,1)
+   assert.equal(new Set(ranks.map(x=>x.height)).size,1)
+   for(const x of ranks){
+    assert(x.bars.length>0)
+    assert.equal(new Set(x.bars.map(v=>v[0])).size,1)
+    assert.equal(new Set(x.bars.map(v=>v[1])).size,1)
+    assert.equal(x.bars[0][2],ranks[0].bars[0][2])
+   }
+  }
+ }
+ await p.getByRole('navigation',{name:'Usage views'}).getByRole('button',{name:'Models',exact:true}).click()
+ assert.equal(await counter.inputValue(),'output')
+ await p.locator('.u-scroll tbody tr').first().waitFor()
  await p.goto(local('usage.html'))
  const count=await p.locator('#scene option').count()
  assert(count>=131)

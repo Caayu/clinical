@@ -18,6 +18,7 @@ import {
 import { api, DEMO, now } from "../data";
 import {
   sections,
+  tokenTypes,
   useUsage,
   dimensions,
   fmt,
@@ -237,8 +238,14 @@ export function Usage() {
   const total: Row = d.total?.[0] || {},
     group = names[section],
     events: Row[] = d.events || [];
+  const metric = filters.metric || "tokens";
+  const focused = metric !== "tokens";
+  const metricLabel = focused ? tokenTypes[metric] : undefined;
+  const metricValue = (r?: Row) => (focused ? r?.metricTokens : r?.tokens);
+  const chartRows = (rows: Row[] = []) =>
+    focused ? rows.map((r) => ({ ...r, tokens: metricValue(r) })) : rows;
   const active = Object.entries(filters).filter(
-    ([k, v]) => v && !["period", "offset"].includes(k),
+    ([k, v]) => v && !["period", "offset", "metric"].includes(k),
   );
   function go(name: string) {
     tab(name);
@@ -296,7 +303,8 @@ export function Usage() {
       title={title}
       exact={exact}
       name={key}
-      rows={d[key] || []}
+      metric={metricLabel}
+      rows={chartRows(d[key])}
       pick={(v) => pick(key, v)}
     />
   );
@@ -324,7 +332,7 @@ export function Usage() {
                 "Input",
                 "Cache read",
                 "Output",
-                "Tokens",
+                metricLabel || "Tokens",
                 "Evidence",
               ].map((x) => (
                 <th key={x}>{x}</th>
@@ -345,7 +353,7 @@ export function Usage() {
                 <td>{f(x.read)}</td>
                 <td>{f(x.output)}</td>
                 <td>
-                  <b>{f(x.tokens)}</b>
+                  <b>{f(metricValue(x))}</b>
                 </td>
                 <td className={x.issue ? "gold" : "green"}>
                   {x.issue || x.info.quality}
@@ -389,7 +397,7 @@ export function Usage() {
     <section>
       <div className="u-title">
         <strong>{label(group)} breakdown</strong>
-        <small>Top 100 by normalized tokens</small>
+        <small>Top 100 by {metricLabel || "normalized tokens"}</small>
         <button onClick={() => download(d[group] || [], "csv")}>
           <Download /> CSV
         </button>
@@ -400,7 +408,7 @@ export function Usage() {
             <tr>
               {[
                 label(group),
-                "Tokens",
+                metricLabel || "Tokens",
                 "Input mix & output",
                 "Cache share",
                 "Output",
@@ -425,7 +433,7 @@ export function Usage() {
                   </button>
                 </td>
                 <td>
-                  <b>{f(x.tokens)}</b>
+                  <b>{f(metricValue(x))}</b>
                 </td>
                 <td>
                   <Mix row={x} />
@@ -487,6 +495,18 @@ export function Usage() {
           onChange={(e) => apply({ period: e.target.value, from: "", to: "" })}
         >
           {Object.entries(periods).map(([v, name]) => (
+            <option key={v} value={v}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Token type"
+          className="u-metric"
+          value={metric}
+          onChange={(e) => apply({ metric: e.target.value })}
+        >
+          {Object.entries(tokenTypes).map(([v, name]) => (
             <option key={v} value={v}>
               {name}
             </option>
@@ -607,6 +627,20 @@ export function Usage() {
           </button>
         </form>
       )}
+      {focused && !loading && !error && (
+        <div className="u-scope">
+          <strong>{metricLabel}</strong>
+          <span>
+            {metricValue(total) == null
+              ? "This counter was not reported in the selected window."
+              : "Charts and rankings use the selected counter. Events include reported zeros."}{" "}
+            Other totals and costs retain their original scope.
+          </span>
+          <button onClick={() => apply({ metric: "tokens" })}>
+            All tokens <X />
+          </button>
+        </div>
+      )}
       {error ? (
         <section className="u-note" role="alert">
           Could not load usage. {error} <button onClick={done}>Retry</button>
@@ -631,7 +665,7 @@ export function Usage() {
                   onClick={() => apply({ period: k, from: "", to: "" })}
                 >
                   <span>{periods[k]}</span>
-                  <b>{f(d[k]?.[0]?.tokens)}</b>
+                  <b>{f(metricValue(d[k]?.[0]))}</b>
                 </button>
               ))}
             </section>
@@ -684,9 +718,10 @@ export function Usage() {
               <section className="u-stats">
                 {[
                   [
-                    "Normalized tokens",
-                    f(total.tokens),
-                    change(total.tokens, d.previous?.[0]?.tokens) + " vs prior",
+                    metricLabel || "Normalized tokens",
+                    f(metricValue(total)),
+                    change(metricValue(total), metricValue(d.previous?.[0])) +
+                      " vs prior",
                     "Events",
                   ],
                   [
@@ -728,12 +763,22 @@ export function Usage() {
                 ))}
               </section>
               {section === "Calendar" && (
-                <Calendar rows={d.days || []} pick={date} exact={exact} />
+                <Calendar
+                  rows={chartRows(d.days)}
+                  metric={metricLabel}
+                  pick={date}
+                  exact={exact}
+                />
               )}
               {section === "Overview" && (
                 <>
                   <div className="u-focus">
-                    <Trace rows={d.days || []} pick={date} exact={exact} />
+                    <Trace
+                      rows={chartRows(d.days)}
+                      metric={metricLabel}
+                      pick={date}
+                      exact={exact}
+                    />
                     <section className="u-split">
                       <div className="u-title">
                         <strong>Accounting</strong>
@@ -754,24 +799,38 @@ export function Usage() {
                         ["Cache reads", f(total.read)],
                         ["Cache writes", f(total.write)],
                         ["Reasoning", f(total.reasoning)],
+                        ["Tool tokens", f(total.tool)],
                         ["Subagent tokens", f(total.subagents)],
                         ["Failed or abandoned", f(total.failed)],
                         ["Unassigned project", f(total.unassigned)],
                         ["Context compactions", f(total.compactions)],
                         [
                           "Year over year",
-                          change(total.tokens, d.yearAgo?.[0]?.tokens),
+                          change(
+                            metricValue(total),
+                            metricValue(d.yearAgo?.[0]),
+                          ),
                         ],
                       ].map(([k, v]) => (
                         <button
                           key={k}
-                          onClick={() =>
-                            go(
-                              k === "Unassigned project"
-                                ? "Reconciliation"
-                                : "Events",
-                            )
-                          }
+                          onClick={() => {
+                            const type = (
+                              {
+                                "Cache reads": "read",
+                                "Cache writes": "write",
+                                Reasoning: "reasoning",
+                                "Tool tokens": "tool",
+                              } as Filters
+                            )[k];
+                            if (type) apply({ metric: type }, "Events");
+                            else if (k === "Unassigned project")
+                              apply(
+                                { project: "Unassigned" },
+                                "Reconciliation",
+                              );
+                            else go("Events");
+                          }}
                         >
                           {k}
                           <code>{v}</code>
@@ -789,7 +848,8 @@ export function Usage() {
               {["Overview", "Calendar"].includes(section) && (
                 <div className="u-focus">
                   <Heat
-                    rows={d.hours || []}
+                    rows={chartRows(d.hours)}
+                    metric={metricLabel}
                     pick={(weekday, h) =>
                       apply(
                         { weekday: String(weekday), hour: String(h) },
@@ -829,7 +889,7 @@ export function Usage() {
                 </div>
               )}
               {section === "Calendar" && (
-                <div className="u-three">
+                <div className="u-three u-calendar-ranks">
                   {["project", "operation", "agent", "model", "provider"].map(
                     (k) => (
                       <div key={k}>{rank(k)}</div>
@@ -841,11 +901,18 @@ export function Usage() {
               {group && section !== "Data sources" && (
                 <>
                   <div className="u-focus">
-                    <Trace rows={d.days || []} pick={date} exact={exact} />
+                    <Trace
+                      rows={chartRows(d.days)}
+                      metric={metricLabel}
+                      pick={date}
+                      exact={exact}
+                    />
                     <section className="u-split">
                       <div className="u-title">
                         <strong>Request size</strong>
-                        <small>{f(total.requests)} requests</small>
+                        <small>
+                          {f(d.distribution?.n ?? total.requests)} requests
+                        </small>
                       </div>
                       {[
                         "avg",
@@ -909,6 +976,7 @@ export function Usage() {
                 <strong>Local collection</strong>
                 <small>
                   Capture {d.config?.enabled === "1" ? "enabled" : "disabled"}
+                  {d.config?.following && " · Following " + d.config.following}
                 </small>
               </div>
               <div className="u-line">

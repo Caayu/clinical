@@ -18,6 +18,23 @@ export const dimensions =
   );
 export type Filters = Record<string, string>;
 export type Row = Record<string, any>;
+export const tokenTypes: Record<string, string> = {
+  tokens: "All tokens",
+  input: "Input (incl. cache)",
+  uncached: "Uncached input",
+  output: "Output",
+  read: "Cache read",
+  write: "Cache write",
+  shortWrite: "Cache write · 5 min",
+  longWrite: "Cache write · 1 hr",
+  reasoning: "Reasoning",
+  tool: "Tool tokens",
+  native: "Provider total",
+};
+function demoMetric(row: Row, metric: string) {
+  if (metric === "uncached") return row.input - row.read - row.write;
+  return row[metric] ?? null;
+}
 export const day = (t: number) =>
   new Date(t * 1000).toLocaleDateString("sv-SE");
 export const label = (k: string) =>
@@ -178,6 +195,9 @@ function demoRows() {
             : input + output,
         native: input + output,
         reasoning: Math.floor(output * 0.2),
+        shortWrite: Math.floor(write * 0.8),
+        longWrite: write - Math.floor(write * 0.8),
+        tool: i % 3 === 0 ? Math.floor(input / 30) : null,
         estimate:
           provider === "Google"
             ? null
@@ -234,6 +254,7 @@ function synthetic(view: string, f: Filters): any {
       currency: "USD",
       subscription: "Lab plan",
     };
+  const metric = f.metric || "tokens";
   const items = location.hash.includes("empty")
     ? []
     : demoRows().filter(
@@ -252,7 +273,10 @@ function synthetic(view: string, f: Filters): any {
               .includes(f.query.toLowerCase())),
       );
   if (view === "distribution") {
-    const ns = items.map((r) => r.tokens).sort((a, b) => a - b);
+    const ns = items
+      .map((r) => demoMetric(r, metric))
+      .filter((x) => x != null)
+      .sort((a, b) => a - b);
     return Object.fromEntries(
       [50, 90, 95, 99, 100].map((p) => [
         p === 100 ? "max" : "p" + p,
@@ -262,7 +286,12 @@ function synthetic(view: string, f: Filters): any {
   }
   if (view === "events" || view === "reconcile")
     return items
-      .filter((x) => view === "events" || x.issue)
+      .filter(
+        (x) =>
+          (view === "events" || x.issue) &&
+          (metric === "tokens" || demoMetric(x, metric) != null),
+      )
+      .map((x) => ({ ...x, metric, metricTokens: demoMetric(x, metric) }))
       .slice(+f.offset || 0, (+f.offset || 0) + (+f.limit || 48));
   const groups = new Map<string, Row>();
   for (const x of items) {
@@ -295,6 +324,9 @@ function synthetic(view: string, f: Filters): any {
       groups.set(name, a);
     }
     a.events++;
+    a.metric = metric;
+    const observed = demoMetric(x, metric);
+    if (observed != null) a.metricTokens = (a.metricTokens || 0) + observed;
     if (x.tokens != null) a.known++;
     a.issues += +!!x.issue;
     a.s.add(x.info.session);
@@ -306,6 +338,9 @@ function synthetic(view: string, f: Filters): any {
       "read",
       "write",
       "reasoning",
+      "tool",
+      "shortWrite",
+      "longWrite",
       "tokens",
       "native",
       "estimate",
@@ -320,8 +355,14 @@ function synthetic(view: string, f: Filters): any {
     agents: a.size,
     requests: v.events,
   }))
+    .filter(
+      (x) =>
+        view !== "breakdown" || metric === "tokens" || x.metricTokens != null,
+    )
     .sort((a, b) =>
-      view === "history" ? b.name.localeCompare(a.name) : b.tokens - a.tokens,
+      view === "history"
+        ? b.name.localeCompare(a.name)
+        : b.metricTokens - a.metricTokens,
     )
     .slice(0, +f.limit || 100);
 }

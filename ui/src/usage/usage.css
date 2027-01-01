@@ -206,7 +206,63 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .u-three > div {
+  display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.u-rank {
+  height: 100%;
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.u-rank > .u-title {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.u-rank > .u-title :is(strong, small) {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.u-rank > .u-title strong {
+  flex-shrink: 0;
+}
+.usage .u-metric:not(:has(option:first-child:checked)) {
+  border-color: var(--u-red);
+  color: var(--red);
+}
+.u-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--secondary);
+  font-size: 0.94em;
+  border-left: 2px solid var(--u-red);
+  padding-left: 12px;
+}
+.u-scope strong {
+  color: var(--white);
+}
+.u-scope span {
+  flex: 1 1 260px;
+}
+.u-scope button {
+  margin-left: auto;
+}
+@media (min-width: 1101px) {
+  .u-calendar-ranks {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .u-calendar-ranks > div {
+    grid-column: span 2;
+  }
+  .u-calendar-ranks > div:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
 }
 .u-title {
   padding: 10px var(--pad);
@@ -366,9 +422,8 @@
 }
 .u-rank > button {
   display: grid;
-  grid-template-columns:
-    minmax(84px, 1.5fr) minmax(22px, 1fr) minmax(42px, auto)
-    auto;
+  grid-template-columns: minmax(0, 1.5fr) minmax(18px, 1fr) 4.8em 13px;
+  min-width: 0;
   align-items: center;
   min-height: 41px;
   gap: 12px;
@@ -383,12 +438,17 @@
   display: block;
   height: 100%;
 }
+.u-rank[data-exact="true"] > button {
+  grid-template-columns: minmax(0, 1.5fr) minmax(14px, 1fr) 9.8em 13px;
+}
 .u-rank > button span {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .u-rank svg {
+  justify-self: end;
   width: 13px;
   color: var(--soft);
 }
@@ -625,6 +685,8 @@ dialog.u-dialog {
 }
 .usage .u-rank code {
   white-space: nowrap;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
 }
 .usage .u-split > button {
   padding-block: 5px;

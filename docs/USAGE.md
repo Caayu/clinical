@@ -2,6 +2,12 @@
 
 Usage is a private, optional ledger. Open **Usage** from the sidebar or press Alt+U. Select **Overview** for activity, input, output, cache, ranked dimensions and local budget warnings. **Projects**, **Operations**, **Agents** and **Models** share the active filters. Select a day in **Calendar** to inspect it. **Events** shows evidence, **Data sources** explains setup and **Reconciliation** lists anomalies and incomplete assignments. The synthetic [walkthrough](media/usage.webm) and local `review/demo.html#demo-usage` need no provider account.
 
+## Select a token type
+
+Use **All tokens** next to the period selector. Choose inclusive or uncached input, output, cache reads, total writes, five-minute or one-hour writes, reasoning, tool tokens or the provider total. Rankings, the leading metric, comparison windows, charts and event values follow this selection. The other totals and prices retain their original meaning. Selecting a counter in Accounting opens matching events. A reported zero stays visible. Missing counters display a dash. Uncached input requires both cache counters.
+
+The same selector is available as `--metric` in the CLI and `metric` in MCP. Values are `tokens`, `input`, `uncached`, `output`, `read`, `write`, `shortWrite`, `longWrite`, `reasoning`, `tool` and `native`. For example, `clinical usage projects --metric read` orders projects by cache reads. Inspect `metricTokens` for the selected count. The existing `tokens` field always holds the normalized total.
+
 ## Start with a preview
 
 Extract the portable candidate, open REVIEW.bat and use PowerShell in that folder. These examples target only the review installation.
