@@ -4,8 +4,9 @@
 .tagline{font-size:clamp(24px,2.56vw,60px);font-weight:580;line-height:1.09;max-width:17em;letter-spacing:-.05em;text-wrap:balance}
 .lead{margin:1.18em 0 1.7em;line-height:1.55;font-size:clamp(16px,1.32vw,29px);max-width:27em;letter-spacing:-.018em;color:var(--sub)}
 .wave{margin-inline:-10% -12%;position:relative;display:block;transform:translateY(-2%)}
-.wave:hover .field circle:last-of-type,.wave:focus-visible .field circle:last-of-type{r:8px}
-.wave:hover .field text:first-child,.wave:focus-visible .field text:first-child{fill:var(--deep);text-decoration:underline}
+.wave a{position:absolute;inset:0}
+.wave:hover .field circle:last-of-type,.wave:focus-within .field circle:last-of-type{r:8px}
+.wave:hover .field text:first-child,.wave:focus-within .field text:first-child{fill:var(--deep);text-decoration:underline}
 .field circle{transition:r 160ms}
 .field{width:100%;color:var(--sub)}
 .cursor{animation:register 1.2s ease-out}

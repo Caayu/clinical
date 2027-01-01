@@ -1,0 +1,101 @@
+<!doctype html><html lang="en-US"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Art direction review · Clinical</title>
+<link rel="stylesheet" href="/clinical/site.css">
+<style>
+body{background:var(--ice)}
+header{background:white}
+header img{width:32px}
+header strong{margin-right:auto}
+section.review{background:var(--paper);padding:22px;display:grid;gap:16px;align-content:start;position:sticky;top:20px;box-shadow:var(--shadow)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,22vw);align-items:start;gap:24px;width:94%;margin:2rem auto}
+.bar{width:94%;margin:auto;min-height:68px;gap:22px}
+h1{font-size:1.55rem;line-height:1.1;letter-spacing:-.05em}
+figure img,video{margin:auto;max-height:78vh;box-shadow:var(--shadow)}
+figure{min-width:0}
+figure a{cursor:zoom-in}
+figure a.full img{max-height:none}
+figcaption{display:flex;align-items:center;gap:1em;padding:0 0 1rem;font-size:.9rem;flex-wrap:wrap}
+figcaption a{margin-left:auto;cursor:pointer}
+label,small{display:block}
+textarea,select{display:block;width:100%;font:inherit;padding:10px;border:1px solid var(--line);min-width:0}
+textarea{resize:vertical}
+section>*{min-width:0}
+#decide{display:flex;flex-wrap:wrap;gap:6px}
+#decide button,figcaption button{font-size:.84rem;border:1px solid var(--line);padding:8px}
+#decide [aria-pressed=true]{background:var(--ink);color:white}
+#decide button:first-child[aria-pressed=true]{background:var(--green)}
+#decide button:nth-child(3)[aria-pressed=true]{background:var(--deep)}
+#note{font-size:.9rem;color:var(--sub)}
+#progress{color:var(--deep);font: .86rem var(--mono)}
+@media(max-width:950px){main{grid-template-columns:1fr}section.review{position:static}.bar{flex-wrap:wrap;gap:12px;padding-block:12px}.bar strong{width:70%}figure img{max-height:65vh}}
+</style></head>
+<body>
+<header><div class="bar"><img src="/clinical/mark.svg" alt=""><strong>CLINICAL / Art direction review</strong><a href="/clinical/">Website</a><a href="report.html">Test report</a><button class="btn primary" id="export">Export JSON</button></div></header>
+<main><figure><figcaption><button id="prev">Previous</button><button id="next">Next</button><button id="compare">Show before</button><a id="open" target="_blank" rel="noopener">Open live ↗</a><a id="original" target="_blank" rel="noopener">Original size ↗</a></figcaption>
+<a id="zoom" href="#zoom"><img id="shot" alt=""></a><video controls hidden muted aria-label="Short silent demonstration of Clinical interactions"></video></figure>
+<section class="review"><span id="progress"></span><h1 id="title"></h1>
+<label>Review item<select id="picker"></select></label>
+<p id="note"></p>
+<div id="decide"><button>Approve</button><button>Request changes</button><button>Reject</button><button>Pending</button></div>
+<label>Add feedback<textarea rows="4" id="feedback"></textarea></label>
+<small id="storage">Feedback stays in this browser on this origin. Export before changing ports. Review comments before sharing.</small></section></main>
+<script src="items.js"></script>
+<script>
+const el=selector=>document.querySelector(selector)
+const key='clinical.review.web.001'
+let saved={}
+try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+for(const item of items){
+ item.decision=saved[item.title]?.decision||'Pending'
+ item.feedback=saved[item.title]?.feedback||''
+ el('#picker').add(new Option(item.title))
+}
+let index=0,before=false
+const active=()=>items[index]
+function status(){
+ el('#progress').textContent=(index+1)+' / '+items.length+' · '+items.filter(i=>i.decision==='Pending').length+' pending'
+ for(const button of el('#decide').children)button.setAttribute('aria-pressed',button.textContent===active().decision)
+ for(const [i,option] of [...el('#picker').options].entries())option.textContent=items[i].title+' / '+items[i].decision
+}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(items.map(({title,feedback,decision})=>[title,{feedback,decision}]))))}
+ catch{el('#storage').textContent='Storage unavailable. Export before leaving this page.'}
+ status()
+}
+function show(){
+ const item=active(),image=before?item.before:item.image,film=image.endsWith('.webm')
+ el('#picker').selectedIndex=index
+ el('#title').textContent=item.title
+ el('#note').textContent=item.note
+ el('#feedback').value=item.feedback
+ el('#zoom').hidden=film
+ el('#zoom').className=''
+ el('video').pause()
+ el('video').hidden=!film
+ if(film)el('video').src=image
+ else {el('#shot').src=image;el('#shot').alt=item.title}
+ el('#open').href=item.link
+ el('#original').href=image
+ el('#compare').hidden=!item.before
+ el('#compare').textContent=before?'Show after':'Show before'
+ status()
+}
+function choose(i){index=(i+items.length)%items.length;before=false;show()}
+el('#picker').onchange=e=>choose(e.target.selectedIndex)
+el('#prev').onclick=()=>choose(index-1)
+el('#next').onclick=()=>choose(index+1)
+el('#zoom').onclick=e=>{e.preventDefault();el('#zoom').classList.toggle('full')}
+el('#compare').onclick=()=>{before=!before;show()}
+el('#feedback').oninput=e=>{active().feedback=e.target.value;save()}
+for(const button of el('#decide').children)button.onclick=()=>{active().decision=button.textContent;save()}
+el('#export').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:'application/json'}))
+ a.download='clinical-website-review.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+show()
+</script></body></html>

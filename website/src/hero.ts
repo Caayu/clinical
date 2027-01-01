@@ -1,6 +1,6 @@
 import {base,ctas,signature,icon,repo} from "./layout.ts"
 
-// A family of displaced Bézier strokes. The illustration is separate from measured data.
+// A family of displaced Bezier strokes. The illustration is separate from measured data.
 export function signal(){
  const tracks=Array.from({length:52},(_,i)=>{
  const t=i/51,s=Math.sin(t*Math.PI),x=90*t,y=180*t
@@ -37,5 +37,5 @@ export function hero(proposal="a"){
 Calibrated indirect lighting
 Next  Compare shadows in the north passage</pre>${signature}</div></div></section>${product}`
  if(proposal==="c")return `<section class="wrap live"><div>${intro}</div><div>${message}${ctas}</div></section>${product}`
- return `<section class="hero wrap"><div>${signature}${intro}${message}${ctas}</div><a class="wave" href="${base}#checkpoint" aria-label="Inspect the sample checkpoint for MRD-217">${signal()}</a></section>${product}`
+ return `<section class="hero wrap"><div>${signature}${intro}${message}${ctas}</div><div class="wave">${signal()}<a href="${base}#checkpoint" aria-label="MRD-217 · Inspect the sample checkpoint"></a></div></section>${product}`
 }
