@@ -55,10 +55,14 @@ priv fn call_tool(name:str,args:str,owner:str) -> str needs {Win} {
     match name {
         "clinical_list_agents" => registry_list("","",n,num(field(args,"offset")),field(args,"detail")=="1"),
         "clinical_get_session" => if valid_id(field(args,"session")) {registry_list("",field(args,"session"),1,0,true)} else {error_json("Invalid session")},
-        "clinical_get_agent" => if valid_id(field(args,"agent")) {registry_list(field(args,"agent"),"",n,num(field(args,"offset")),field(args,"detail")=="1")} else {error_json("Invalid agent")},
+        "clinical_get_agent" => if valid_id(field(args,"agent")) {
+            let who=field(args,"agent")
+            sql("SELECT json_object('agent',owner,'provider',provider,'client',client,'registered',registered,'sessions',json(?2)) FROM providers WHERE owner=?1",
+                [who.clone(),registry_list(who,"",n,num(field(args,"offset")),field(args,"detail")=="1")])
+        } else {error_json("Invalid agent")},
         "clinical_status" => sql("SELECT json_object('projects',(SELECT count(*) FROM projects),'operations',(SELECT count(*) FROM operations),'active',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),'sample',json((SELECT metrics FROM samples ORDER BY at DESC LIMIT 1)))"),
         "clinical_projects" | "clinical_worktrees" => sql("SELECT json_group_array(json_object('path',path,'branch',info->>'$.git.branch','repo',info->>'$.git.repo','sha',info->>'$.git.sha')) FROM (SELECT * FROM projects WHERE ?1='clinical_projects' OR info->>'$.git.repo'!='' ORDER BY changed DESC LIMIT $n)",[name.clone()]),
-        "clinical_conflicts" => sql("SELECT json_group_array(json_object('path',path,'conflicts',info->>'$.git.conflicts','behind',info->>'$.git.behind')) FROM (SELECT * FROM projects WHERE info->>'$.git.conflicts'>0 OR info->>'$.git.behind'>0 LIMIT $n)"),
+        "clinical_conflicts" => conflicts(n,true),
         "clinical_resources" => history(n),
         "clinical_agents" => sql("SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(?1) LIMIT $n)",[agents()]),
         "clinical_queue" => leases("",n),
@@ -105,7 +109,7 @@ priv fn rpc(req:str,owner:str,legacy:bool) -> str needs {Win} {
             let args=sql("SELECT coalesce(?1->'$.params.arguments','{}')",[req.clone()])
             let data=call_tool(name.replace("conductor_","clinical_"),args,owner)
             let budget=bound(args,"budget",6000,32000)
-            let text=if data.len()>budget {error_json("Response exceeds budget. Lower the limit or increase the budget.")} else {data.clone()}
+            let text=if data=="" {error_json("Record not found")} else if data.len()>budget {error_json("Response exceeds budget. Lower the limit or increase the budget.")} else {data.clone()}
             sql("SELECT json_object('content',json_array(json_object('type','text','text',?1)),'isError',json(CASE WHEN ?1->>'error' IS NULL THEN 'false' ELSE 'true' END))",[text.clone()])
         },
         _ => return "$prefix\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}",

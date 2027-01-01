@@ -8,13 +8,13 @@ priv fn artifacts(term:str,kind:str,limit:u64,background:bool=false) -> str need
     """,[kind.clone(),legacy_kind(kind),term.clone()],background)
 }
 priv fn config() -> str needs { Win } {
-    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5,'usage',?6,'timeout',?7) FROM roots",
-      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude",""),setting("usage","0"),setting("timeout","120")])
+    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5,'usage',?6,'timeout',?7,'processGpu',?8) FROM roots",
+      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude",""),setting("usage","0"),setting("timeout","120"),setting("processGpu","1")])
 }
 priv fn configure(key: str,value: str) -> str needs { Win } {
     let ok=match key {
         "timeout" => num(value)>=5 && num(value)<=86400,
-        "usage" | "quiet" => value=="0" || value=="1",
+        "processGpu" | "usage" | "quiet" => value=="0" || value=="1",
         "interval" => num(value)>=2 && num(value)<=60,
         "samples" => num(value)>=30 && num(value)<=17280,
         "external" => value=="warn" || value=="block",
@@ -44,8 +44,10 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
         "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
         "/api/sessions" => registry_list(field(body,"agent"),field(body,"session"),bound(body,"limit",50,100),num(field(body,"offset")),true),
         "/api/live" => dashboard(),
+        "/api/conflicts" => conflicts(80),
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
+        "/api/process-history" => sql("SELECT json_group_array(json(metrics)) FROM (SELECT metrics FROM process_samples WHERE pid=?1 AND stamp=?2 ORDER BY at DESC LIMIT 720)",[field(body,"pid"),field(body,"stamp")]),
         "/api/history" => history(keep_samples()),
         "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200,true),
         "/api/mcp" => cached("mcp","[]"),
@@ -85,7 +87,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.svg" => send("200 OK","image/svg+xml",std.sys.Fs.read_text("ui/dist/app.svg") ?? ""),
             "/app.css" => send("200 OK","text/css",css),
-            "/candidate" => send("200 OK","text/plain","clinical-002"),
+            "/candidate" => send("200 OK","text/plain","clinical-003"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }
@@ -119,7 +121,9 @@ priv fn serve(companion:bool) -> u8 needs { Win,std.sys.Host } {
     let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
     let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
     if html=="" || js=="" || css=="" {output("Execute scripts\\build.ps1");return 2}
-    if Win.listen(port())==0 {output("Port ${port()} or database server lock in use");return 3}
+    let listening=Win.listen(port())
+    if listening<0 {exec("INSERT OR REPLACE INTO cache VALUES('lockRejected',unixepoch())")}
+    if listening<=0 {output("Port ${port()} or database server lock in use");return 3}
     if !companion && (!start_worker("monitor") || !start_worker("watch")) {output("Failed to start collectors");return 4}
     output("http://127.0.0.1:${port()}")
     cache(stop_key(port()),"0")

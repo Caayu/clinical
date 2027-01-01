@@ -12,6 +12,7 @@ priv fn registry_init() needs {Win} {
             details TEXT,usage TEXT,usage_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS by_owner ON sessions(owner,beat DESC);
+        CREATE INDEX IF NOT EXISTS by_process ON sessions(pid,stamp);
         CREATE INDEX IF NOT EXISTS by_beat ON sessions(beat DESC,session);
         CREATE TABLE IF NOT EXISTS signals(
             seq INTEGER PRIMARY KEY,session TEXT,at INTEGER,event TEXT,action TEXT,
@@ -108,7 +109,7 @@ priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
         if agent=="" {exec("ROLLBACK");return error_json("Register a provider with a distinct launch identity")}
         if action=="register_agent" {exec("COMMIT");return agent}
     }
-    let old=sql("SELECT json_object('agent',owner,'state',state,'project',project,'stamp',stamp,'op',operation) FROM sessions WHERE session=?1",[sid.clone()])
+    let old=sql("SELECT json_object('agent',owner,'state',state,'project',project,'stamp',stamp,'op',operation,'effective',effective) FROM registry_v1 WHERE session=?1",[sid.clone()])
     if (old!="" && field(old,"agent")!=owner) || (old=="" && action!="start_session") {
         exec("ROLLBACK")
         return error_json("Unknown session or different owner")
@@ -134,6 +135,9 @@ priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
         exec("ROLLBACK")
         return error_json("Operation and indexed workspace must match")
     }
+    if field(old,"effective")=="disconnected" && prev!="disconnected" {
+        exec("INSERT INTO signals(session,at,action,state) VALUES(?1,unixepoch(),'heartbeat_timeout','disconnected')",[sid.clone()])
+    }
     sql("""
         INSERT OR IGNORE INTO sessions VALUES(?1,?2,unixepoch(),unixepoch(),unixepoch(),?3,nullif(?4,''),nullif(?5,''),nullif(?6,''),nullif(?7,''),'{}',NULL,NULL);
         UPDATE sessions SET beat=unixepoch(),activity=CASE WHEN ?9 IN ('heartbeat','report_usage') THEN activity ELSE unixepoch() END,
@@ -151,7 +155,7 @@ priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
           WHERE session=?1 AND (?10!='' OR ?9 NOT IN ('heartbeat','report_usage','start_session') OR ?11 IN ('','disconnected'));
         SELECT json_object('session',session,'agent',owner,'state',state,'heartbeat',beat) FROM sessions WHERE session=?1;
         COMMIT;
-    """,[sid.clone(),owner.clone(),state.clone(),path.clone(),link.clone(),pid.clone(),stamp.clone(),body.clone(),action.clone(),event.clone(),prev.clone()])
+    """,[sid.clone(),owner.clone(),state.clone(),path.clone(),link.clone(),pid.clone(),stamp.clone(),body.clone(),action.clone(),event.clone(),field(old,"effective")])
 }
 test "session lifecycle states" {
     assert session_state("waiting") && !session_state("failed") && !session_state("completed")

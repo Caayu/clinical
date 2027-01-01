@@ -54,6 +54,7 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
             if tick%12==0 { let _=reconcile("","") }
             if tick%120==0 {
                 inspect_mcp()
+                exec("DELETE FROM signals WHERE seq IN (SELECT seq FROM (SELECT seq,row_number() OVER(PARTITION BY session ORDER BY seq DESC) rn FROM signals) WHERE rn>250)")
                 exec("DELETE FROM leases WHERE ended IS NOT NULL AND id NOT IN (SELECT id FROM leases ORDER BY id DESC LIMIT 1500); DELETE FROM events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY op ORDER BY id DESC) rn FROM events) WHERE rn>250)")
             }
             tick+=1
