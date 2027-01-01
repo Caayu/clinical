@@ -17,6 +17,7 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "hook" => return lifecycle_hook(at(a,1),at(a,2)),
         "profile" => output(profile(at(a,1),clean(at(a,2)))),
         "backup" => output(backup()),
         "export" => output(export_reports()),
@@ -90,7 +91,7 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
         },
         "roots" => output(roots()),
         "status" => output(sql("SELECT json_object('version','0.3.0-alpha.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("CLINICAL 0.3.0-alpha.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nconflicts | sessions [id] | session action file | index-search | capabilities | artifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
+        _ => output("CLINICAL 0.3.0-alpha.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nconflicts | sessions [id] | session action file | index-search | capabilities | artifacts | diagnose | mcp | hook | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
     }
     0
 }
