@@ -1,0 +1,52 @@
+name: Validação do Conductor
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: Windows x64 · build e testes
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Preparar Blood 0.0.29
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/anomalyco/blood/releases/download/v0.0.29/blood-0.0.29-windows-x86_64.zip'
+          $expected = 'd171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb'
+          $zip = Join-Path $env:RUNNER_TEMP 'blood.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'blood'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
+            throw 'O arquivo do Blood diverge do SHA-256 da versão 0.0.29.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          $compiler = @(Get-ChildItem -LiteralPath $dir -Filter blood.exe -File -Recurse)
+          if ($compiler.Count -ne 1) { throw 'Estrutura inesperada do pacote Blood.' }
+          & $compiler[0].FullName --version
+          $compiler[0].DirectoryName >> $env:GITHUB_PATH
+
+      - name: Compilar núcleo e painel
+        run: .\scripts\build.ps1
+
+      - name: Testar Blood, CLI, MCP, fila e painel em fixtures
+        run: .\scripts\test.ps1 -Http
