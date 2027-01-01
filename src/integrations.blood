@@ -1,0 +1,69 @@
+namespace conductor
+
+@derive(std.Json)
+priv struct Endpoint {
+    name:str
+    scope:str
+    client:str
+    command:str
+    transport:str
+    status:str
+}
+priv fn diagnose(mut endpoints: Vec<Endpoint>,name:str,client:str,scope:str,command:str,remote:bool) needs {Win,std.sys.Host} {
+    if !valid_id(name) {return}
+    let path=clean(command)
+    let parts=path.split("\\")
+    let exe=at(parts,parts.len()-1)
+    let safe=valid_id(exe) && !hidden(lower(exe)) && !path.contains("://")
+    let found=if !safe {false} else if parts.len()==1 {std.sys.which(exe,.AllowScripts) is .Some(_)} else {Win.kind(path)==1}
+    endpoints.push(Endpoint {
+        name:name.clone(),scope:scope.clone(),client:client.clone(),
+        command:if safe {exe.clone()} else {""},transport:if remote {"HTTP / SSE"} else {"stdio"},
+        status:if remote || !safe {"Configurado"} else if found {"Encontrado"} else {"Ausente"}
+    })
+}
+priv fn read_config(mut endpoints: Vec<Endpoint>,base:str,scope:str,client:str,file:str) needs {Win,std.sys.Host} {
+    let raw=read_small("$base\\$file")
+    if raw=="" {return}
+    if client=="Codex" {
+        let name=""
+        for row in raw.lines() {
+            let line=row.trim()
+            if line.starts_with("[") {
+                name=""
+                if line.starts_with("[mcp_servers.") && line.ends_with("]") {
+                    let k=line[13..line.len()-1].clone().replace("\"","")
+                    if !k.contains(".") {name=k.clone()}
+                }
+            } else if name!="" && (line.starts_with("command ") || line.starts_with("command=") || line.starts_with("url ")) {
+                let remote=line.starts_with("url")
+                let text=at(line.split("="),1).trim()
+                let cmd=if remote {""} else if text.starts_with("'") {text.replace("'","")} else {std.json.decode<str>(text) ?? ""}
+                diagnose(mut endpoints,name,client,scope,cmd,remote)
+                name=""
+            }
+        }
+    } else if sql("SELECT json_valid(?1)",[raw.clone()])=="1" {
+        let rows=sql("SELECT json_group_array(json_array(key,coalesce(value->>'command',''),CASE WHEN value->>'url' IS NOT NULL OR value->>'httpUrl' IS NOT NULL THEN '1' ELSE '0' END)) FROM json_each(?1,'$.mcpServers') WHERE type='object'",[raw.clone()])
+        for row in std.json.decode<Vec<Vec<str>>>(rows) ?? [] {
+            diagnose(mut endpoints,row[0],client,scope,row[1],row[2]=="1")
+        }
+    }
+}
+priv fn inspect_mcp() needs {Win,std.sys.Host} {
+    let endpoints: Vec<Endpoint>=[]
+    let user=std.os.env("USERPROFILE") ?? ""
+    read_config(mut endpoints,user,"Usuário","Codex",".codex\\config.toml")
+    read_config(mut endpoints,user,"Usuário","Gemini",".gemini\\settings.json")
+    let claude=std.os.env("CLAUDE_CONFIG_DIR") ?? "$user\\.claude"
+    read_config(mut endpoints,claude,"Perfil","Claude Code","settings.json")
+    for path in std.json.decode<Vec<str>>(sql("SELECT json_group_array(path) FROM projects")) ?? [] {
+        if !allowed(path) {continue}
+        let parts=path.split("\\")
+        let scope=at(parts,parts.len()-1)
+        read_config(mut endpoints,path,scope,"Claude Code",".mcp.json")
+        read_config(mut endpoints,path,scope,"Codex",".codex\\config.toml")
+        read_config(mut endpoints,path,scope,"Gemini",".gemini\\settings.json")
+    }
+    cache("mcp",std.json.encode(endpoints))
+}

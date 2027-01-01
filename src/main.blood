@@ -17,6 +17,11 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "mcp" => {
+            let who=at(a,2)
+            if at(a,1)=="--agent" && valid_id(who) {stdio("mcp-$who")} else {stdio("")}
+        },
+        "diagnose" => {inspect_mcp();output(cached("mcp","[]"))},
         "serve" => return serve(),
         "monitor" | "watch" => worker(cmd,num(at(a,1)).to_u32(),at(a,2)),
         "config" => output(configure(at(a,1),at(a,2))),
