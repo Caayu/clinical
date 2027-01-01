@@ -1,6 +1,6 @@
 # Clinical website
 
-A static product introduction, interactive synthetic dashboard, documentation index, and source installation guide for [Clinical](https://github.com/Caayu/clinical). The proposed [project site](https://caayu.github.io/clinical/) is pending owner approval. [Design notes](DESIGN.md) and [validation](VALIDATION.md) cover the tradeoffs and evidence.
+A static product introduction, interactive synthetic dashboard, documentation index, and source installation guide for [Clinical](https://github.com/Caayu/clinical). The owner approved Clinical Precision for publication on January 1, 2027. Visit the [project site](https://caayu.github.io/clinical/), [interactive demo](https://caayu.github.io/clinical/demo/), [documentation](https://caayu.github.io/clinical/docs/), or [installation guide](https://caayu.github.io/clinical/install/). [Design notes](DESIGN.md) and [validation](VALIDATION.md) cover the tradeoffs and evidence.
 
 ## Local review
 
