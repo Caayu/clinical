@@ -6,7 +6,7 @@
 
 Written in Blood.
 
-[![Windows CI](https://github.com/Caayu/conductor/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/conductor/actions/workflows/windows.yml)
+[![Windows CI](https://github.com/Caayu/clinical/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/clinical/actions/workflows/windows.yml)
 ![Blood 0.0.29](https://img.shields.io/badge/Blood-0.0.29-D71935)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-17191D)
 [![MIT license](https://img.shields.io/badge/license-MIT-087F68)](LICENSE)
@@ -17,7 +17,7 @@ Clinical is a local Windows application for developers running several AI coding
 
 [Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
 
-All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate. The repository retains its original URL pending owner approval.
+All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate.
 
 ## Try it privately
 

@@ -1,6 +1,6 @@
 # Clinical project rules
 
-The product is named Clinical. The repository must remain public and the license must remain MIT. The owner confirmed this decision on January 1, 2027. It supersedes any earlier private repository instructions. Preserve LICENSE. Report discrepancies to the owner. Do not rename Caayu/conductor until the owner approves the identity and name review.
+The product is named Clinical. The repository must remain public and the license must remain MIT. The owner confirmed this decision on January 1, 2027. It supersedes any earlier private repository instructions. Preserve LICENSE. Report discrepancies to the owner. The canonical repository is [Caayu/clinical](https://github.com/Caayu/clinical). Keep this name unless the owner explicitly requests a change.
 
 All first-party product content must use American English. All new documentation, filenames, directories, code comments, identifiers, commits, pull requests, tests, scripts, issue forms and UI strings must use English. Preserve third-party licenses, proper names, user records and required legacy contracts. Communication with the owner may occur in Portuguese.
 

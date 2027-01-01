@@ -1,6 +1,6 @@
 # Contributing to Clinical
 
-Check [issues](https://github.com/Caayu/conductor/issues) and [open pull requests](https://github.com/Caayu/conductor/pulls) before starting. Use the current main branch, a focused topic branch and small English commits. All first-party content uses American English. Preserve the public MIT license and the owner's artistic review.
+Check [issues](https://github.com/Caayu/clinical/issues) and [open pull requests](https://github.com/Caayu/clinical/pulls) before starting. Use the current main branch, a focused topic branch and small English commits. All first-party content uses American English. Preserve the public MIT license and the owner's artistic review.
 
 ```powershell
 git fetch origin
