@@ -6,9 +6,14 @@ import { api, Operation, states, time, basename, DEMO } from "./data";
 import { ProjectDetail } from "./Explorer";
 import { LeaseDetail, MetricDetail, ProcessDetail } from "./Resources";
 import { labels } from "./Pulse";
+import { SessionDetail, ConflictDetail } from "./Sessions";
 import { AssetDetail } from "./Artifacts";
 export function nameOf(x: Target) {
   switch (x.type) {
+    case "session":
+      return x.value.session;
+    case "conflict":
+      return x.value.kind;
     case "metric":
       return labels[x.value];
     case "op":
@@ -143,6 +148,10 @@ function OperationDetail({ o }: { o: Operation }) {
 }
 export function Inspector({ target: x }: { target: Target }) {
   switch (x.type) {
+    case "session":
+      return <SessionDetail initial={x.value} />;
+    case "conflict":
+      return <ConflictDetail c={x.value} />;
     case "op":
       return <OperationDetail o={x.value} />;
     case "metric":
@@ -172,13 +181,17 @@ export function Inspector({ target: x }: { target: Target }) {
   }
 }
 function Palette() {
-  const { ops, projects, open, go } = useDesk(),
+  const { ops, projects, open, go, live } = useDesk(),
     [term, set] = useState(""),
     [pos, move] = useState(0);
   const items = [
     ...titles.map((title, i) => ({ title, run: () => go(i) })),
     { title: "New operation", run: () => open({ type: "report" }) },
     { title: "Reserve resource", run: () => open({ type: "reserve" }) },
+    ...(live.sessions || []).map((s) => ({
+      title: s.provider + " · " + s.session,
+      run: () => open({ type: "session", value: s }),
+    })),
     ...ops.map((o) => ({
       title: o.id,
       run: () => open({ type: "op", value: o }),
@@ -197,14 +210,17 @@ function Palette() {
         <input
           autoFocus
           aria-label="Search"
-          placeholder="Action, project or operation"
+          placeholder="Action, session, project or operation"
           value={term}
           onChange={(e) => {
             set(e.target.value);
             move(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") items[pos]?.run();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              items[pos]?.run();
+            }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               move(

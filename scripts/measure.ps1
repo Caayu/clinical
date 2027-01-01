@@ -1,10 +1,11 @@
-param([int]$Seconds = 30)
+param([int]$Seconds = 30,[switch]$Isolated)
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+$project=Split-Path -Parent $PSScriptRoot
+$exe=if($Isolated){"$project\build\alpha\clinical.exe"}else{"$project\clinical.exe"}
 $roles=@{}
 $start=@{}
 $logical=[Environment]::ProcessorCount
-Get-CimInstance Win32_Process -Filter "Name='clinical.exe'" | Where-Object { $_.ExecutablePath -eq "$PWD\clinical.exe" } | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='clinical.exe'" | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object {
     if ($_.CommandLine -match '\b(serve|monitor|watch)\b') {
         $roles[[int]$_.ProcessId]=$Matches[1]
         $start[[int]$_.ProcessId]=(Get-Process -Id $_.ProcessId).CPU

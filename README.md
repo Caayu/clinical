@@ -19,7 +19,7 @@ Clinical is a local Windows application for developers running several AI coding
 
 [Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
 
-All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
+All public examples and screen captures use synthetic data. **0.3.0-alpha.1** is a Windows review build. The Wave C mark remains provisional. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
 
 ## Try it privately
 
@@ -38,7 +38,7 @@ node scripts/demo.mjs
 Start-Process .\review\demo.html
 ```
 
-The offline demo has no connection to the local server. Reload to reset it. To compare the original product and Clinical, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the private dashboard and the gallery in separate tabs.
+The offline demo has no connection to the local server. Reload to reset it. To compare Clinical 0.2 with this candidate, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the private dashboard and the gallery in separate tabs.
 
 ## Quick start with your own projects
 
@@ -68,9 +68,26 @@ The native app serves the bundled UI on IPv4 loopback. Closing a tab leaves the 
 
 The example requires an indexed project. Replace the Windows version command with your benchmark. A lease protects against cooperating clients on the same database. External programs can still interfere. See the [CLI guide](docs/CLI.md).
 
+## From an executable to a session
+
+![Synthetic sessions with declared work and measured resource columns](docs/media/registry.png)
+
+Open **Agents** to check the last heartbeat, declared model and next step. Select a row for its event history. **Observed** groups executables even when an agent has no integration. An executable name alone cannot establish who owns a task. The [process tree](docs/media/processes.png) checks creation time before linking a declared PID, and keeps children separate from operation ownership.
+
+Choose **Conflicts** for evidence behind a workstation warning. In **Resources**, select a trace to inspect activity, reservations and process readings. Windows counters can expose the busiest engine and dedicated and shared GPU memory per process. Unsupported readings stay unavailable.
+
 ## Connect an agent
 
-Use `clinical mcp` for read-only STDIO tools. A trusted client can launch `clinical mcp --agent studio-1` for scoped reports and reservations. The [MCP guide](docs/MCP.md) includes Claude Code, Codex and Gemini examples, compatibility options and the [operation skill](skills/clinical-operation/SKILL.md). No general command execution tool is exposed.
+Use `clinical mcp` for read-only STDIO tools. A trusted client can launch `clinical mcp --agent studio-1` for scoped reports and reservations. The [MCP guide](docs/MCP.md) includes Claude Code, Codex and Gemini examples, compatibility options and the [operation skill](skills/clinical-operation/SKILL.md). No general command execution tool is exposed. [Connect a client](docs/AGENT-INTEGRATION.md) for optional lifecycle events. Token and cost reporting starts disabled.
+
+```powershell
+.\clinical.exe sessions
+.\clinical.exe conflicts
+.\clinical.exe capabilities
+.\clinical.exe index-search
+```
+
+The watcher updates search incrementally. The last command builds remaining index batches on demand. Use it outside performance measurements.
 
 ## Why Blood
 
@@ -80,9 +97,9 @@ Read the [architecture](docs/ARCHITECTURE.md), [language experiments](docs/BLOOD
 
 ## Performance and limits
 
-On the reference machine, warm common HTTP reads stayed below 7 ms at P95 in one run. First-use index creation and rare path searches can take hundreds of milliseconds. Reproduce the 460,000-row fixture with `.\clinical.exe run --exclusive benchmark -- node.exe tests/scale.mjs`. The [measurement report](docs/PERFORMANCE.md) documents the environment, regressions and sample sizes.
+A rare literal path lookup measured 6.43 ms at P95 across 460,000 synthetic paths and 7.80 ms at one million. The index added 64.2 and 137.8 MiB respectively. Short misses can still scan every path. Two independent read slots keep expensive search off the scheduling path. See the [search experiment](docs/SEARCH.md) and [stability record](docs/STABILITY.md). Reproduce the four fixture sizes with `.\clinical.exe run --exclusive benchmark -- node.exe tests/search.mjs`. The [measurement report](docs/PERFORMANCE.md) documents the environment, regressions and sample sizes.
 
-Git inspection is read-only. Process names cannot establish agent intent. Models, account limits and approvals require explicit evidence. Local reports and backups may contain sensitive information. Read [privacy](docs/SECURITY.md) and [limitations](docs/LIMITATIONS.md) before using the app.
+Git inspection is read-only. Process names cannot establish agent intent. Models, account limits and approvals require explicit evidence. Local reports and backups may contain sensitive information. Read [privacy](docs/PRIVACY.md), [security](docs/SECURITY.md) and [limitations](docs/LIMITATIONS.md) before using the app.
 
 ## Contribute
 

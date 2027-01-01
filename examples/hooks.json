@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "C:\\Tools\\Clinical\\clinical.exe hook codex studio-1", "timeout": 3}]}
+    ],
+    "SessionEnd": [
+      {"hooks": [{"type": "command", "command": "C:\\Tools\\Clinical\\clinical.exe hook codex studio-1", "timeout": 3}]}
+    ]
+  }
+}

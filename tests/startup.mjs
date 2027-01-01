@@ -20,7 +20,7 @@ try{
  await page.locator('aside button').nth(2).click()
  console.log('Rendered projects',await page.locator('tbody tr').count())
  await page.locator('aside button').nth(7).click()
- await page.locator('.toolbar input').fill('gallery')
+ await page.getByRole('searchbox',{name:'Filter'}).fill('gallery')
  const result=page.waitForResponse(r=>r.url().endsWith('/api/catalog')&&r.request().postDataJSON().kind==='Gallery',{timeout:7000})
  await page.getByRole('combobox',{name:'Filter',exact:true}).selectOption('Gallery')
  const response=await result

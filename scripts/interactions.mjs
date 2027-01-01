@@ -44,6 +44,17 @@ try{
  await page.keyboard.press('Control+k')
  await capture('palette')
  await esc()
+ if(video){
+  await visit(1)
+  await page.waitForTimeout(900)
+  await page.locator('.registry tbody tr').first().click()
+  await page.waitForTimeout(1200)
+  await esc()
+  for(const name of ['Timeline','Process tree','Conflicts']){
+   await page.getByRole('button',{name,exact:true}).first().click()
+   await page.waitForTimeout(1000)
+  }
+ }
  await visit(7)
  await page.locator('.pick').first().click()
  await page.locator('.pick').nth(1).click()

@@ -29,3 +29,7 @@ The inspected [Blood site](https://blood-lang.org/) used OpenMono Kinky around 1
 CPU and GPU traces use a percentage domain, RAM uses physical capacity. Other channels start at zero with headroom above the visible peak. The grid is a positional aid. Inspect points for measured units. Missing data breaks a line. Empty measurements are labeled. The one-hour timeline connects first and latest reports. Time between them is unverified.
 
 Ctrl+K opens commands. Alt+1 through Alt+0 navigate. Slash focuses a filter. Open a row, chart or alert for context, then expand for investigation. Escape closes inspection. Alt+Left restores context. Arrow keys inspect expanded series. See the [inventory](UX-AUDIT.md) and [review instructions](TESTING.md).
+
+## Agent inspection
+
+The registry pairs primary values with identifiers, units and source labels. The one-hour timeline distinguishes the latest activity marker from heartbeat span. Expand a process branch with the disclosure button. The group total uses available observations once per lifetime. A session inspection preserves separate declared and observed fields. The conflicts view pairs severity with evidence and a reversible next step. Use the inspector and expand action for long labels. Day Shift and Night Shift share behavior and keyboard access. The alpha gallery keeps its own review storage key. New items start pending.

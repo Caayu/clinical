@@ -1,0 +1,31 @@
+namespace clinical
+
+// Opt-in lifecycle hooks only. Never open a transcript or retain the raw envelope.
+priv fn lifecycle_hook(client:str,identity:str) -> u8 needs {Win,std.sys.Stdio} {
+    if !valid_id(identity) || identity.len()>96 || (client!="codex" && client!="claude") {return 2}
+    let input=std.bytes.Bytes.new()
+    loop {
+        let buf=std.bytes.Bytes.new()
+        let n=std.sys.Stdio.read_in(mut buf) ?? 0
+        if n==0 {break}
+        if input.len()+n>16384 {return 2}
+        let bytes=buf.view_of()
+        for i in 0..n {input.push_byte(bytes[i])}
+    }
+    let raw=input.to_str() ?? ""
+    if sql("SELECT json_valid(?1)",[raw.clone()])!="1" {return 2}
+    let name=field(raw,"hook_event_name")
+    let session=field(raw,"session_id")
+    if !valid_id(session) || (name!="SessionStart" && name!="SessionEnd") {return 2}
+    let provider=if client=="codex" {"Codex"} else {"Claude Code"}
+    let owner="mcp-$identity"
+    let data=if name=="SessionStart" {
+        let path=clean(field(raw,"cwd"))
+        let project=sql("SELECT path FROM projects WHERE path=?1",[path.clone()])
+        let model=field(raw,"model")
+        sql("SELECT json_object('session',?1,'provider',?2,'client',?3,'project',?4,'model',?5)",[session.clone(),provider.clone(),client.clone(),project.clone(),model.clone()])
+    } else {sql("SELECT json_object('session',?1)",[session.clone()])}
+    let reply=session_write(if name=="SessionStart" {"start_session"} else {"disconnect"},data,owner)
+    if field(reply,"error")!="" {return 1}
+    0
+}

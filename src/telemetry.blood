@@ -22,6 +22,11 @@ priv struct ProcessInfo {
     ram: u64
     reads: u64
     writes: u64
+    stamp: str
+    gpu: Option<u64>
+    vram: Option<u64>
+    shared: Option<u64>
+    engine: str
 }
 priv fn available(x: str) -> Option<u64> {
     if x=="-1" || x=="" { return .None }
@@ -37,7 +42,7 @@ priv struct Previous {
     ticks: Map<str,u64>
 }
 priv fn sample(mut prev: Previous) needs { Win } {
-    let data=result(Win.metrics()).lines()
+    let data=result(Win.metrics(if setting("processGpu","1")=="1" {1} else {0})).lines()
     if data.is_empty() { return }
     let m=data[0].split("\t")
     let total=num(m[0])
@@ -48,15 +53,15 @@ priv fn sample(mut prev: Previous) needs { Win } {
     let ticks=Map.new<str,u64>()
     for i in 1..data.len() {
         let p=data[i].split("\t")
-        if p.len()!=8 {continue}
-        let key="${p[1]}:${p[3]}"
+        if p.len()!=13 {continue}
+        let key="${p[1]}:${p[8]}"
         let current=num(p[4])
         let before=prev.ticks.get(key) ?? std.u64.MAX
         ticks.insert(move key,current)
         procs.push(ProcessInfo {
             name:p[0].clone(),agent:agent_name(p[0]),pid:num(p[1]),parent:num(p[2]),start:num(p[3]),
             cpu:if p[3]=="0" { .None } else { percent(before,current,delta) },
-            ram:num(p[5]), reads:num(p[6]),writes:num(p[7])
+            ram:num(p[5]), reads:num(p[6]),writes:num(p[7]),stamp:p[8].clone(),gpu:available(p[9]),vram:available(p[10]),shared:available(p[11]),engine:p[12].clone()
         })
     }
     prev.total=total
@@ -68,6 +73,13 @@ priv fn sample(mut prev: Previous) needs { Win } {
         INSERT OR REPLACE INTO samples SELECT unixepoch(), json_object('at',unixepoch(),'cpu',json(?1),'ram',?2+0,'total',?3+0,'gpu',json(?4),'vram',json(?5),'shared',json(?6),'count',?7+0,'disk',json(?9),'uptime',?10+0,'self',(SELECT sum(CASE WHEN value->>'name' LIKE 'clinical.exe' THEN value->>'ram' END) FROM json_each(?8)));
         DELETE FROM samples WHERE at <= (SELECT at FROM samples ORDER BY at DESC LIMIT 1 OFFSET $history);
         INSERT OR REPLACE INTO cache VALUES('processes',?8);
+        INSERT OR REPLACE INTO process_samples
+          SELECT value->>'stamp',value->>'pid',unixepoch(),json_object('at',unixepoch(),'cpu',value->>'cpu','ram',value->>'ram','gpu',(value->>'gpu')/10.0,'vram',value->>'vram','shared',value->>'shared')
+          FROM json_each(?8) WHERE value->>'stamp'!='0' AND
+            (value->>'agent'!='' OR value->>'gpu'>0 OR EXISTS(SELECT 1 FROM registry_v1 r
+              WHERE r.pid=value->>'pid' AND r.stamp=value->>'stamp' AND r.effective NOT IN ('completed','failed','disconnected')))
+          LIMIT 64;
+        DELETE FROM process_samples WHERE at < unixepoch()-3600 OR at < (SELECT min(at) FROM samples);
         COMMIT;
     """,[std.json.encode(cpu),"${num(m[2])-num(m[3])}",m[2].clone(),std.json.encode(available(m[4])),std.json.encode(available(m[5])),std.json.encode(available(m[6])),"${procs.len()}",std.json.encode(procs),std.json.encode(available(at(m,7))),"${Win.uptime()}"])
 }

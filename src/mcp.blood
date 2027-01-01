@@ -2,22 +2,31 @@ namespace clinical
 
 priv fn tool_list(write:bool) -> str needs {Win} {
     let tools: Vec<str>=[]
-    for name in ["status","projects","agents","operations","worktrees","resources","queue","conflicts","artifacts","resume_context","reserve","heartbeat","release","checkpoint","report_progress","report_result"] {
+    for name in ["status","projects","agents","operations","worktrees","resources","queue","conflicts","artifacts","resume_context","list_agents","get_agent","get_session","reserve","heartbeat","release","checkpoint","report_progress","report_result","register_agent","start_session","update_activity","report_usage","link_operation","complete_session","report_failure","disconnect"] {
         let fields=match name {
-            "resume_context" | "heartbeat" | "release" => "id",
+            "resume_context" | "release" => "id",
+            "heartbeat" => "id session event",
+            "list_agents" => "offset detail",
+            "get_agent" => "agent offset detail",
+            "get_session" => "session",
             "reserve" => "resource ttl priority mode",
             "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery objective decisions dependencies evidence approval pid",
             "artifacts" => "term kind",
-            _ => "",
+            _ => session_fields(name),
         }
-        let writable=tools.len()>=10
+        let writable=tools.len()>=13
         if writable && !write {break}
         let props:Vec<str>=[]
         for key in "limit budget $fields".split(" ") {
             if key!="" {props.push("\"$key\":{\"type\":\"string\"}")}
         }
-        let required=if fields.starts_with("id project") { "[\"id\",\"project\",\"state\"]" } else if fields=="id" {"[\"id\"]"} else if name=="reserve" {"[\"resource\"]"} else {"[]"}
+        let required=if fields.starts_with("id project") { "[\"id\",\"project\",\"state\"]" } else if fields=="id" {"[\"id\"]"} else if name=="get_agent" {"[\"agent\"]"} else if name=="register_agent" {"[\"provider\"]"} else if fields.starts_with("session") {"[\"session\"]"} else if name=="reserve" {"[\"resource\"]"} else {"[]"}
         let description=match name {
+            "register_agent" => "Bind a provider and client to this launch identity.",
+            "start_session" => "Start or reconnect a unique session. Include provider on first use. Bind an optional PID once.",
+            "heartbeat" => "Renew a lease by id or a session by session, never both.",
+            "list_agents" => "List sessions. Use offset and limit for pages, detail=1 for events.",
+            "report_usage" => "Opt-in cumulative totals. Provide source and ISO currency for reported cost.",
             "reserve" => "Request a resource. Wait for active. Pass TTL in seconds and priority from 0 to 9 as strings.",
             "checkpoint" | "report_progress" | "report_result" => "Report your own operation. Use an absolute project path and a state such as running, testing, interrupted, failed or completed.",
             "resume_context" => "Retrieve operation context by ID.",
@@ -38,9 +47,16 @@ priv fn call_tool(name:str,args:str,owner:str) -> str needs {Win} {
     let n=bound(args,"limit",10,100)
     let id=field(args,"id")
     match name {
+        "clinical_list_agents" => registry_list("","",n,num(field(args,"offset")),field(args,"detail")=="1"),
+        "clinical_get_session" => if valid_id(field(args,"session")) {registry_list("",field(args,"session"),1,0,true)} else {error_json("Invalid session")},
+        "clinical_get_agent" => if valid_id(field(args,"agent")) {
+            let who=field(args,"agent")
+            sql("SELECT json_object('agent',owner,'provider',provider,'client',client,'registered',registered,'sessions',json(?2)) FROM providers WHERE owner=?1",
+                [who.clone(),registry_list(who,"",n,num(field(args,"offset")),field(args,"detail")=="1")])
+        } else {error_json("Invalid agent")},
         "clinical_status" => sql("SELECT json_object('projects',(SELECT count(*) FROM projects),'operations',(SELECT count(*) FROM operations),'active',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),'sample',json((SELECT metrics FROM samples ORDER BY at DESC LIMIT 1)))"),
         "clinical_projects" | "clinical_worktrees" => sql("SELECT json_group_array(json_object('path',path,'branch',info->>'$.git.branch','repo',info->>'$.git.repo','sha',info->>'$.git.sha')) FROM (SELECT * FROM projects WHERE ?1='clinical_projects' OR info->>'$.git.repo'!='' ORDER BY changed DESC LIMIT $n)",[name.clone()]),
-        "clinical_conflicts" => sql("SELECT json_group_array(json_object('path',path,'conflicts',info->>'$.git.conflicts','behind',info->>'$.git.behind')) FROM (SELECT * FROM projects WHERE info->>'$.git.conflicts'>0 OR info->>'$.git.behind'>0 LIMIT $n)"),
+        "clinical_conflicts" => conflicts(n,true),
         "clinical_resources" => history(n),
         "clinical_agents" => sql("SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(?1) LIMIT $n)",[agents()]),
         "clinical_queue" => leases("",n),
@@ -49,7 +65,13 @@ priv fn call_tool(name:str,args:str,owner:str) -> str needs {Win} {
         "clinical_resume_context" => resume(id,"json",n),
         _ => {
             if owner=="" {return error_json("Read-only MCP")}
+            if name=="clinical_heartbeat" && field(args,"session")!="" {
+                if id!="" {return error_json("Choose session or lease")}
+                return session_write("heartbeat",args,owner)
+            }
             match name {
+                "clinical_register_agent" | "clinical_start_session" | "clinical_update_activity" | "clinical_report_usage" |
+                "clinical_link_operation" | "clinical_disconnect" | "clinical_report_failure" | "clinical_complete_session" => session_write(name[9..name.len()],args,owner),
                 "clinical_reserve" => {
                     let mode=field(args,"mode")
                     let rid=request(field(args,"resource"),owner,if mode=="" {"exclusive"} else {mode.clone()},num(field(args,"priority")),bound(args,"ttl",300,3600),true)
@@ -72,8 +94,8 @@ priv fn rpc(req:str,owner:str,legacy:bool) -> str needs {Win} {
     let prefix="{\"jsonrpc\":\"2.0\",\"id\":$id,"
     if v!="" && !modern {return "$prefix\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":${json(v)}}}}"}
     let result=match method {
-        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"clinical-mcp","version":"0.2.0-rc.1"}}}"#,
-        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"clinical-mcp","version":"0.2.0-rc.1"},"capabilities":{"tools":{}}}"#,
+        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"clinical-mcp","version":"0.3.0-alpha.1"}}}"#,
+        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"clinical-mcp","version":"0.3.0-alpha.1"},"capabilities":{"tools":{}}}"#,
         "ping" => "{}",
         "tools/list" => if legacy {tool_list(owner!="").replace("clinical_","conductor_")} else {tool_list(owner!="")},
         "tools/call" => {
@@ -81,7 +103,7 @@ priv fn rpc(req:str,owner:str,legacy:bool) -> str needs {Win} {
             let args=sql("SELECT coalesce(?1->'$.params.arguments','{}')",[req.clone()])
             let data=call_tool(name.replace("conductor_","clinical_"),args,owner)
             let budget=bound(args,"budget",6000,32000)
-            let text=if data.len()>budget {error_json("Response exceeds budget. Lower the limit or increase the budget.")} else {data.clone()}
+            let text=if data=="" {error_json("Record not found")} else if data.len()>budget {error_json("Response exceeds budget. Lower the limit or increase the budget.")} else {data.clone()}
             sql("SELECT json_object('content',json_array(json_object('type','text','text',?1)),'isError',json(CASE WHEN ?1->>'error' IS NULL THEN 'false' ELSE 'true' END))",[text.clone()])
         },
         _ => return "$prefix\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}",

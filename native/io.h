@@ -1,10 +1,11 @@
 // Blocking Winsock primitives. Routing, authorization and HTTP live in Blood.
 static SOCKET listener,client;
+#include "readers.h"
 int cd_listen(unsigned short port){
     // Hold a per-database server lock until process exit, including across ports.
     wchar_t lock[4300];
     swprintf(lock,4300,L"%ls.server.lock",database);
-    if(CreateFileW(lock,GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_FLAG_DELETE_ON_CLOSE,NULL)==INVALID_HANDLE_VALUE)return 0;
+    if(CreateFileW(lock,GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_FLAG_DELETE_ON_CLOSE,NULL)==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_SHARING_VIOLATION?-1:0;
     WSADATA w;
     if(WSAStartup(MAKEWORD(2,2),&w))return 0;
     listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
@@ -18,7 +19,9 @@ int cd_listen(unsigned short port){
 }
 int cd_accept(void){
     fd_set set; FD_ZERO(&set); FD_SET(listener,&set);
-    struct timeval timeout={2,0};
+    int pending=collect_reader();
+    if(pending==2)return -2;
+    struct timeval timeout={pending?0:2,pending?1000:0};
     if(select(0,&set,NULL,NULL,&timeout)==0)return -1;
     client=accept(listener,NULL,NULL);
     DWORD ms=1200;
@@ -38,7 +41,7 @@ void cd_send(const char *s,size_t n){
         n-=r;s+=r;
     }
 }
-void cd_end(void){shutdown(client,SD_SEND);closesocket(client);}
+void cd_end(void){if(client==INVALID_SOCKET)return;shutdown(client,SD_SEND);closesocket(client);}
 
 typedef struct{HANDLE h;OVERLAPPED ov;DWORD data[16384];} Watch;
 static Watch watches[16];

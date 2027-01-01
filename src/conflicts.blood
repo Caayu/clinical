@@ -1,0 +1,43 @@
+namespace clinical
+
+// A collision of claims is evidence of coordination risk, not proof of a write.
+priv fn conflicts(n:u64,legacy_git:bool=false) -> str needs {Win} {
+    let git=if legacy_git {"""
+        UNION ALL SELECT 'Git snapshot','review','observed',path,'Local conflicts or upstream distance','Inspect the recorded Git state',path,info->>'$.git.conflicts',info->>'$.git.behind'
+          FROM projects WHERE info->>'$.git.conflicts'>0 OR info->>'$.git.behind'>0
+    """} else {""}
+    sql("""
+        WITH active AS MATERIALIZED (
+          SELECT session,owner,operation,project,lower(replace(details->>'output',char(47),char(92))) target,
+            lower(details->>'resource') resource FROM registry_v1 WHERE effective NOT IN ('completed','failed','disconnected')
+        ), pool AS MATERIALIZED (
+          SELECT * FROM leases WHERE state IN ('active','queued') AND expires>unixepoch()
+        ), facts(kind,severity,certainty,entities,evidence,action,path,conflicts,behind) AS (
+          SELECT 'Shared worktree','warning','potential',group_concat(session,', '),project,'Check edits before writing',project,NULL,NULL
+            FROM active WHERE project IS NOT NULL GROUP BY project COLLATE NOCASE HAVING count(*)>1
+          UNION ALL SELECT 'Output collision','high','potential',group_concat(session,', '),target,'Coordinate separate output paths',NULL,NULL,NULL
+            FROM active WHERE target!='' GROUP BY target HAVING count(DISTINCT operation)>1
+          UNION ALL SELECT 'Resource overlap','warning','potential',group_concat(session,', '),resource,'Request cooperative leases',NULL,NULL,NULL
+            FROM active WHERE resource!='' GROUP BY resource HAVING count(*)>1
+          UNION ALL SELECT 'Benchmark queue','warning','confirmed',owner,'Request #'||id||' · '||reason,'Wait for admission',NULL,NULL,NULL
+            FROM pool WHERE resource='benchmark' AND state='queued'
+          UNION ALL SELECT 'Benchmark pressure','warning','potential',owner,'Recent GPU peak engine ≥ 70%','Check competing processes and sample time',NULL,NULL,NULL
+            FROM pool WHERE resource='benchmark' AND state='active' AND
+            (SELECT metrics->>'gpu' FROM samples WHERE at>=unixepoch()-30 ORDER BY at DESC LIMIT 1)>=70
+          UNION ALL SELECT 'Rendering declared','warning','potential',session,'Render and active benchmark','Check whether rendering is part of the measurement',NULL,NULL,NULL
+            FROM active WHERE resource IN ('render','blender') AND EXISTS(SELECT 1 FROM pool WHERE resource='benchmark' AND state='active')
+          UNION ALL SELECT 'Owner offline','warning','potential',p.owner,p.resource||' #'||p.id,'Check the owner or wait for expiration',NULL,NULL,NULL
+            FROM pool p WHERE EXISTS(SELECT 1 FROM sessions s WHERE s.owner=p.owner)
+             AND NOT EXISTS(SELECT 1 FROM active a WHERE a.owner=p.owner)
+          UNION ALL SELECT 'Stale lease','warning','confirmed',owner,resource||' #'||id,'Check the queue before retrying',NULL,NULL,NULL
+            FROM leases WHERE (state IN ('active','queued') AND expires<=unixepoch()) OR (state IN ('expired','abandoned') AND ended>=unixepoch()-300)
+          UNION ALL SELECT 'Collector rejected','warning','confirmed','Local server','Database lock already held','Use the running server or a separate home',NULL,NULL,NULL
+            FROM cache WHERE key='lockRejected' AND value+0>=unixepoch()-300
+          $git
+        )
+        SELECT json_group_array(json_object('kind',kind,'severity',severity,'certainty',certainty,'at',unixepoch(),
+          'state',CASE WHEN kind IN ('Stale lease','Collector rejected') THEN 'recent' ELSE 'current' END,
+          'entities',substr(entities,1,500),'evidence',evidence,'action',action,'path',path,'conflicts',conflicts,'behind',behind))
+        FROM (SELECT * FROM facts ORDER BY severity='high' DESC LIMIT $n)
+    """)
+}

@@ -1,0 +1,181 @@
+namespace clinical
+
+// Extend v3 additively. Older clients can still read the base tables.
+priv fn registry_init() needs {Win} {
+    if sql("SELECT 1 FROM sqlite_master WHERE name='registry_v1'")=="1" {return}
+    exec("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS providers(owner TEXT PRIMARY KEY,provider TEXT,client TEXT,registered INTEGER) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS sessions(
+            session TEXT PRIMARY KEY,owner TEXT,started INTEGER,beat INTEGER,activity INTEGER,
+            state TEXT,project TEXT COLLATE NOCASE,operation TEXT,pid INTEGER,stamp TEXT,
+            details TEXT,usage TEXT,usage_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS by_owner ON sessions(owner,beat DESC);
+        CREATE INDEX IF NOT EXISTS by_process ON sessions(pid,stamp);
+        CREATE INDEX IF NOT EXISTS by_beat ON sessions(beat DESC,session);
+        CREATE TABLE IF NOT EXISTS signals(
+            seq INTEGER PRIMARY KEY,session TEXT,at INTEGER,event TEXT,action TEXT,
+            state TEXT,milestone TEXT,UNIQUE(session,event)
+        );
+        CREATE INDEX IF NOT EXISTS by_session ON signals(session,seq DESC);
+        CREATE TABLE IF NOT EXISTS process_samples(stamp TEXT,pid INTEGER,at INTEGER,metrics TEXT,PRIMARY KEY(stamp,pid,at)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS by_time ON process_samples(at);
+        CREATE VIEW IF NOT EXISTS registry_v1 AS SELECT s.*,
+            CASE WHEN state IN ('completed','failed','disconnected') THEN state
+            WHEN beat+coalesce((SELECT value+0 FROM settings WHERE key='timeout'),120)<unixepoch() THEN 'disconnected'
+            ELSE state END AS effective FROM sessions s;
+        COMMIT;
+    """)
+}
+priv fn session_state(s:str) -> bool {
+    match s {
+        "starting" | "active" | "running" | "waiting" | "blocked" | "reviewing" | "idle" | "unknown" => true,
+        _ => false,
+    }
+}
+priv fn registry_list(who:str,sid:str,n:u64,offset:u64,detail:bool) -> str needs {Win} {
+    let skip=std.num.clamp<u64>(offset,0,10000000)
+    let more=if detail {"""
+        ,'task',s.details->>'task','output',s.details->>'output','resource',s.details->>'resource',
+        'declaredAt',json(s.details->'declaredAt'),'branchAt',(SELECT scanned FROM projects WHERE path=s.project),
+        'usage',json(s.usage),'usageAt',s.usage_at,'registered',p.registered,
+        'events',json((SELECT json_group_array(json_object('at',at,'action',action,'state',state,'milestone',milestone))
+          FROM (SELECT * FROM signals WHERE session=s.session ORDER BY seq DESC LIMIT 32)))
+    """} else {""}
+    sql("""
+        SELECT json_group_array(json_object('agent',s.owner,'session',s.session,'provider',p.provider,'client',p.client,
+          'model',s.details->>'model','effort',s.details->>'effort','milestone',s.details->>'milestone',
+          'next',s.details->>'next','started',s.started,'heartbeat',s.beat,'activity',s.activity,'state',s.effective,
+          'declared',s.state,'source',CASE WHEN s.state=s.effective THEN 'declared' ELSE 'inferred' END,
+          'pid',s.pid,'stamp',s.stamp,'project',s.project,'operation',s.operation,
+          'branch',(SELECT info->>'$.git.branch' FROM projects WHERE path=s.project)
+          $more))
+        FROM (SELECT * FROM registry_v1 WHERE (?1='' OR owner=?1) AND (?2='' OR session=?2)
+          ORDER BY beat DESC,session LIMIT $n OFFSET $skip) s JOIN providers p ON p.owner=s.owner
+    """,[who.clone(),sid.clone()])
+}
+
+priv fn usage_valid(body:str) -> bool needs {Win} {
+    if setting("usage","0")!="1" || field(body,"source").trim()=="" {return false}
+    sql("""
+        SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM json_each(?1) WHERE key IN ('input','tokensOut','cached','reasoning','cost'))
+        OR EXISTS(SELECT 1 FROM json_each(?1) WHERE key IN ('input','tokensOut','cached','reasoning')
+            AND (length(value) NOT BETWEEN 1 AND 15 OR value GLOB '*[^0-9]*'))
+        OR (?1->>'cost' IS NOT NULL AND (length(?1->>'cost') NOT BETWEEN 1 AND 18 OR (?1->>'cost') GLOB '*[^.0-9]*'
+          OR (?1->>'cost') GLOB '*.*.*' OR (?1->>'cost') NOT GLOB '[0-9]*' OR (?1->>'cost') LIKE '%.'
+          OR coalesce(?1->>'currency','') NOT GLOB '[A-Z][A-Z][A-Z]'))
+    """,[body.clone()])!="1"
+}
+
+// Keep advertised and accepted fields in sync, including clients that skip schema validation.
+priv fn session_fields(action:str) -> str {
+    match action {
+        "register_agent" => "provider client",
+        "start_session" => "session provider client pid project operation model effort task state milestone next output resource event",
+        "update_activity" => "session state task milestone next output resource model effort event",
+        "report_usage" => "session input tokensOut cached reasoning source cost currency event",
+        "link_operation" => "session project operation event",
+        "disconnect" | "complete_session" | "report_failure" => "session milestone next event",
+        "heartbeat" => "session event",
+        _ => "",
+    }
+}
+priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
+    if !valid_id(owner) || body.len()>8192 || body.contains("\\u0000") {return error_json("Invalid identity or payload size")}
+    if sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("Invalid JSON")}
+    let allowed_fields=session_fields(action)
+    if sql("""
+        SELECT 1 WHERE json_type(?1)!='object' OR EXISTS(SELECT key FROM json_each(?1) GROUP BY key
+          HAVING count(*)>1 OR type!='text' OR length(value)>1024 OR key='' OR key GLOB '*[^a-zA-Z]*'
+            OR instr(' '||?2||' ',' '||key||' ')=0)
+    """,[body.clone(),"limit budget $allowed_fields"])=="1" {return error_json("Expected unique supported string fields")}
+    let sid=field(body,"session")
+    let event=field(body,"event")
+    let provider=field(body,"provider")
+    let client=field(body,"client")
+    if action=="register_agent" && provider.trim()=="" {return error_json("Provider required")}
+    if (!valid_id(sid) && action!="register_agent") || (event!="" && !valid_id(event)) || provider.len()>100 || client.len()>100 {
+        return error_json("Invalid provider, session or event ID")
+    }
+    let state=match action {
+        "complete_session" => "completed", "report_failure" => "failed", "disconnect" => "disconnected",
+        "start_session" | "update_activity" => {
+            let requested=field(body,"state")
+            if requested!="" && !session_state(requested) {return error_json("Invalid session state")}
+            if requested=="" && action=="start_session" {"active"} else {requested.clone()}
+        },
+        "register_agent" | "heartbeat" | "report_usage" | "link_operation" => "",
+        _ => return error_json("Unknown session action"),
+    }
+    let pid=field(body,"pid")
+    let project=clean(field(body,"project"))
+    let op=field(body,"operation")
+    if op!="" && !valid_id(op) || action=="link_operation" && op=="" {return error_json("Invalid operation")}
+    if project!="" && sql("SELECT 1 FROM projects WHERE path=?1",[project.clone()])!="1" {return error_json("Unindexed workspace")}
+    if pid!="" && (num(pid)==0 || num(pid)>4294967295 || action!="start_session") {return error_json("Bind a valid PID only at start")}
+    let stamp=if pid!="" {"${Win.birth(num(pid).to_u32())}"} else {""}
+    if stamp=="0" {return error_json("Process identity unavailable")}
+    if action=="report_usage" && !usage_valid(body) {return error_json("Usage disabled or invalid cumulative totals, currency or source")}
+    exec("BEGIN IMMEDIATE")
+    if action=="register_agent" || action=="start_session" {
+        if provider!="" {
+            exec("INSERT OR IGNORE INTO providers VALUES(?1,?2,?3,unixepoch())",[owner.clone(),provider.clone(),client.clone()])
+        }
+        let agent=sql("SELECT json_object('agent',owner,'provider',provider,'client',client,'registered',registered) FROM providers WHERE owner=?1 AND (?2='' OR provider=?2) AND (?3='' OR client=?3)",[owner.clone(),provider.clone(),client.clone()])
+        if agent=="" {exec("ROLLBACK");return error_json("Register a provider with a distinct launch identity")}
+        if action=="register_agent" {exec("COMMIT");return agent}
+    }
+    let old=sql("SELECT json_object('agent',owner,'state',state,'project',project,'stamp',stamp,'op',operation,'effective',effective) FROM registry_v1 WHERE session=?1",[sid.clone()])
+    if (old!="" && field(old,"agent")!=owner) || (old=="" && action!="start_session") {
+        exec("ROLLBACK")
+        return error_json("Unknown session or different owner")
+    }
+    let known=field(old,"project")
+    let prev=field(old,"state")
+    if old!="" && ((known!="" && project!="" && lower(known)!=lower(project)) || (stamp!="" && field(old,"stamp")!=stamp)) {
+        exec("ROLLBACK")
+        return error_json("Use a new session for a different workspace or process lifetime")
+    }
+    let path=if project!="" {project.clone()} else {known.clone()}
+    if event!="" && sql("SELECT 1 FROM signals WHERE session=?1 AND event=?2",[sid.clone(),event.clone()])=="1" {
+        exec("ROLLBACK")
+        return "{\"session\":${json(sid)},\"duplicate\":true}"
+    }
+    if prev=="completed" || prev=="failed" || (prev=="disconnected" && action!="start_session" && action!="disconnect") {
+        exec("ROLLBACK")
+        if prev==state {return "{\"session\":${json(sid)},\"duplicate\":true}"}
+        return error_json("Session closed. Reconnect disconnected sessions with start_session")
+    }
+    let link=if op!="" {op.clone()} else {field(old,"op")}
+    if link!="" && sql("SELECT 1 FROM operations WHERE id=?1 AND project=?2 COLLATE NOCASE",[link.clone(),path.clone()])!="1" {
+        exec("ROLLBACK")
+        return error_json("Operation and indexed workspace must match")
+    }
+    if field(old,"effective")=="disconnected" && prev!="disconnected" {
+        exec("INSERT INTO signals(session,at,action,state) VALUES(?1,unixepoch(),'heartbeat_timeout','disconnected')",[sid.clone()])
+    }
+    sql("""
+        INSERT OR IGNORE INTO sessions VALUES(?1,?2,unixepoch(),unixepoch(),unixepoch(),?3,nullif(?4,''),nullif(?5,''),nullif(?6,''),nullif(?7,''),'{}',NULL,NULL);
+        UPDATE sessions SET beat=unixepoch(),activity=CASE WHEN ?9 IN ('heartbeat','report_usage') THEN activity ELSE unixepoch() END,
+          state=CASE WHEN ?9='start_session' AND state!='disconnected' THEN state ELSE coalesce(nullif(?3,''),state) END,
+          project=nullif(?4,''),operation=nullif(?5,''),
+          details=CASE WHEN ?9 IN ('heartbeat','report_usage') THEN details ELSE
+            json_patch(details,json_set((SELECT json_group_object(key,value) FROM json_each(?8)
+              WHERE key IN ('task','milestone','model','effort','next','output','resource')),
+              '$.declaredAt',json((SELECT json_group_object(key,unixepoch()) FROM json_each(?8)
+              WHERE key IN ('task','milestone','model','effort','next','output','resource','project','operation','state','pid'))))) END,
+          usage=CASE WHEN ?9='report_usage' THEN (SELECT json_group_object(key,value) FROM json_each(?8)
+              WHERE key IN ('input','tokensOut','cached','reasoning','source','cost','currency')) ELSE usage END,
+          usage_at=CASE WHEN ?9='report_usage' THEN unixepoch() ELSE usage_at END
+          WHERE session=?1 AND owner=?2;
+        INSERT INTO signals(session,at,event,action,state,milestone)
+          SELECT session,beat,nullif(?10,''),?9,state,details->>'milestone' FROM sessions
+          WHERE session=?1 AND (?10!='' OR ?9 NOT IN ('heartbeat','report_usage','start_session') OR ?11 IN ('','disconnected'));
+        SELECT json_object('session',session,'agent',owner,'state',state,'heartbeat',beat) FROM sessions WHERE session=?1;
+        COMMIT;
+    """,[sid.clone(),owner.clone(),state.clone(),path.clone(),link.clone(),pid.clone(),stamp.clone(),body.clone(),action.clone(),event.clone(),field(old,"effective")])
+}
+test "session lifecycle states" {
+    assert session_state("waiting") && !session_state("failed") && !session_state("completed")
+}

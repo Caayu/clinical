@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-alpha.1 · Review build
+
+- Added persistent, owner-scoped sessions, timeout inference, reconnection, event deduplication and opt-in cumulative usage. Existing lease, checkpoint and MCP names remain supported.
+- Added an agent registry, session inspector, one-hour timeline, process tree, coordination warnings and resource history windows in Day Shift and Night Shift.
+- Added Windows GPU engine and dedicated and shared process memory observations tied to process lifetimes. Missing counters remain unavailable.
+- Accelerated literal artifact searches with incremental FTS5 indexing, exact fallback, cursor pagination and bounded private readers. Retained the fast recent-page path.
+- Added synthetic before-and-after review, an isolated build target, SDK validation, a scale and contention suite and independently stoppable soak runs.
+- Kept the MIT license, public repository, provisional Wave C identity and the Blood 0.0.29 production pin. Documented the [Windows WAL finding](docs/UPSTREAM-CONTRIBUTIONS.md).
+
 ## 0.2.0-rc.1 · Owner review
 
 - Moved the official repository to [Caayu/clinical](https://github.com/Caayu/clinical). Existing checkouts can [update their remote](docs/INSTALLATION.md#existing-git-checkouts).

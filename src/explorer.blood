@@ -61,18 +61,35 @@ priv fn catalog(body:str) -> str needs {Win} {
     let where_sql="1"
     if project!="" {where_sql.push(" AND a.project=?1")}
     if kind!="" {where_sql.push(" AND a.kind IN (?2,?5)")}
-    if term!="" {where_sql.push(" AND instr(lower(a.path),lower(?3))>0")}
+    if field(body,"since")!="" {where_sql.push(" AND a.changed>=?6+0")}
+    if field(body,"until")!="" {where_sql.push(" AND a.changed<=?7+0")}
+    if field(body,"minBytes")!="" {where_sql.push(" AND EXISTS(SELECT 1 FROM file_sizes b WHERE b.path=a.path AND b.changed=a.changed AND b.bytes>=?8+0)")}
+    if field(body,"extension")!="" {where_sql.push(" AND substr(lower(a.path),-length(?9)-1)='.'||lower(?9)")}
+    let cursor=field(body,"cursor")
+    if cursor!="" && field(body,"order")!="size" && order=="a.changed DESC" {
+        where_sql.push(" AND (a.changed<?10+0 OR (a.changed=?10+0 AND a.rowid>?11+0))")
+    }
     if op!="" {where_sql.push(" AND a.project=(SELECT project FROM operations WHERE id=?4)")}
     // Materialize only the selected rowids. Large offsets can stay on the time index.
     let sort=field(body,"order")
-    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone(),legacy_kind(kind)]
-    if sort=="kind" || kind!="" {
-        exec("CREATE INDEX IF NOT EXISTS art_type ON artifacts(kind,changed DESC)")
-    }
-    if sort=="project" || project!="" || op!="" {
-        exec("CREATE INDEX IF NOT EXISTS art_tree ON artifacts(project,changed DESC)")
-    }
+    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone(),legacy_kind(kind),
+        field(body,"since"),field(body,"until"),field(body,"minBytes"),field(body,"extension"),at(cursor.split(":"),0),at(cursor.split(":"),1)]
+    let recent=where_sql.clone()
+    where_sql.push(term_filter(term))
     let window="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql ORDER BY $order LIMIT $limit OFFSET $offset"
+    if term!="" && offset==0 && order=="a.changed DESC" && kind=="" && project=="" && op=="" {
+        // Common literals can fill a page from the latest bounded window.
+        window="""
+            WITH hits AS MATERIALIZED (
+              SELECT a.rowid AS rid FROM artifacts a WHERE a.rowid IN
+                (SELECT rowid FROM artifacts ORDER BY changed DESC LIMIT 512)
+                AND $recent AND instr(lower(a.path),lower(?3))>0 ORDER BY a.changed DESC,a.rowid LIMIT $limit
+            )
+            SELECT value AS rid FROM json_each(CASE WHEN (SELECT count(*) FROM hits)=$limit
+              THEN (SELECT json_group_array(rid) FROM hits)
+              ELSE (SELECT json_group_array(rid) FROM ($window)) END)
+        """
+    }
     if sort=="size" {
         // Read known sizes directly from the covering index. Older monitors may have
         // written rows without sizes. Append these in time order after measured files.
@@ -80,12 +97,12 @@ priv fn catalog(body:str) -> str needs {Win} {
         let unknown="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql AND NOT EXISTS(SELECT 1 FROM file_sizes s WHERE s.path=a.path AND s.changed=a.changed) ORDER BY a.changed DESC"
         window="SELECT * FROM ($sized) UNION ALL SELECT * FROM ($unknown) LIMIT $limit OFFSET $offset"
     }
-    sql("""
+    read_page("""
         WITH page AS MATERIALIZED ($window)
-        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',CASE a.kind WHEN 'Documento' THEN 'Document' WHEN 'Imagem' THEN 'Image' WHEN 'Relatório' THEN 'Report' WHEN 'Executável' THEN 'Executable' WHEN 'Galeria' THEN 'Gallery' WHEN 'Vídeo' THEN 'Video' ELSE a.kind END,'changed',a.changed,'bytes',s.bytes))
+        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',CASE a.kind WHEN 'Documento' THEN 'Document' WHEN 'Imagem' THEN 'Image' WHEN 'Relatório' THEN 'Report' WHEN 'Executável' THEN 'Executable' WHEN 'Galeria' THEN 'Gallery' WHEN 'Vídeo' THEN 'Video' ELSE a.kind END,'changed',a.changed,'bytes',s.bytes,'cursor',a.changed||':'||a.rowid))
         FROM page CROSS JOIN artifacts a ON a.rowid=page.rid
         LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
-    """,args)
+    """,args,!(order=="a.changed DESC" && where_sql=="1" && offset<=96))
 }
 
 priv fn resource_summary() -> str needs {Win} {

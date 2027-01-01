@@ -1,19 +1,20 @@
 namespace clinical
 
-priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
-    sql("""
+priv fn artifacts(term:str,kind:str,limit:u64,background:bool=false) -> str needs { Win } {
+    let filter=term_filter(term)
+    read_page("""
         SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed))
-        FROM (SELECT * FROM artifacts WHERE (?1='' OR instr(lower(path),lower(?1))>0) AND (?2='' OR kind IN (?2,?3))
-        ORDER BY changed DESC LIMIT $limit)
-    """,[term.clone(),kind.clone(),legacy_kind(kind)])
+        FROM (SELECT * FROM artifacts a WHERE (?1='' OR kind IN (?1,?2)) $filter ORDER BY changed DESC LIMIT $limit)
+    """,[kind.clone(),legacy_kind(kind),term.clone()],background)
 }
 priv fn config() -> str needs { Win } {
-    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
-      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude","")])
+    sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5,'usage',?6,'timeout',?7,'processGpu',?8) FROM roots",
+      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude",""),setting("usage","0"),setting("timeout","120"),setting("processGpu","1")])
 }
 priv fn configure(key: str,value: str) -> str needs { Win } {
     let ok=match key {
-        "quiet" => value=="0" || value=="1",
+        "timeout" => num(value)>=5 && num(value)<=86400,
+        "processGpu" | "usage" | "quiet" => value=="0" || value=="1",
         "interval" => num(value)>=2 && num(value)<=60,
         "samples" => num(value)>=30 && num(value)<=17280,
         "external" => value=="warn" || value=="block",
@@ -41,11 +42,15 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
         "/api/catalog" => catalog(body),
         "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),
         "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
+        "/api/sessions" => registry_list(field(body,"agent"),field(body,"session"),bound(body,"limit",50,100),num(field(body,"offset")),true),
         "/api/live" => dashboard(),
+        "/api/conflicts" => conflicts(80),
+        "/api/activity" => "{\"sessions\":${registry_list("","",64,num(field(body,"offset")),false)},\"conflicts\":${conflicts(40)}}",
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
+        "/api/process-history" => sql("SELECT json_group_array(json(metrics)) FROM (SELECT metrics FROM process_samples WHERE pid=?1 AND stamp=?2 ORDER BY at DESC LIMIT 720)",[field(body,"pid"),field(body,"stamp")]),
         "/api/history" => history(keep_samples()),
-        "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200),
+        "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200,field(body,"term")!="" || field(body,"kind")!=""),
         "/api/mcp" => cached("mcp","[]"),
         "/api/settings" => config(),
         "/api/resume" => resume(id,"json",50),
@@ -56,7 +61,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
             if rid=="" {error_json("Invalid lease")} else { leases(rid,1) }
         },
         "/api/cancel" => change_lease(id,"panel",if sql("SELECT state FROM leases WHERE id=?1",[id.clone()])=="active" {"released"} else {"cancelled"}),
-        _ => error_json("Rota desconhecida"),
+        _ => error_json("Unknown route"),
     }
 }
 priv fn send(status: str,mime: str,content: str) needs { Win } {
@@ -83,7 +88,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.svg" => send("200 OK","image/svg+xml",std.sys.Fs.read_text("ui/dist/app.svg") ?? ""),
             "/app.css" => send("200 OK","text/css",css),
-            "/candidate" => send("200 OK","text/plain","clinical-002"),
+            "/candidate" => send("200 OK","text/plain","clinical-003"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }
@@ -100,7 +105,8 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
         body.push(s)
     }
     if body.len()!=size || sql("SELECT json_valid(?1)",[body.clone()])!="1" { return false }
-    send("200 OK","application/json",api(path,body))
+    let response=api(path,body)
+    if response!="" {send("200 OK","application/json",response)}
     true
 }
 priv fn port() -> u16 needs {std.sys.Env} {
@@ -116,12 +122,20 @@ priv fn serve(companion:bool) -> u8 needs { Win,std.sys.Host } {
     let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
     let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
     if html=="" || js=="" || css=="" {output("Execute scripts\\build.ps1");return 2}
-    if Win.listen(port())==0 {output("Port ${port()} or database server lock in use");return 3}
+    let listening=Win.listen(port())
+    if listening<0 {exec("INSERT OR REPLACE INTO cache VALUES('lockRejected',unixepoch())")}
+    if listening<=0 {output("Port ${port()} or database server lock in use");return 3}
     if !companion && (!start_worker("monitor") || !start_worker("watch")) {output("Failed to start collectors");return 4}
     output("http://127.0.0.1:${port()}")
     cache(stop_key(port()),"0")
     while cached(stop_key(port()),"0")!="1" {
         let accepted=Win.accept()
+        if accepted == -2 {
+            let page=result(Win.ready())
+            send("200 OK","application/json",if page=="" {error_json("Search failed, expired or exceeded the response budget")} else {page.clone()})
+            Win.end()
+            continue
+        }
         if accepted<0 {continue}
         if accepted==0 {break}
         if !handle(html,js,css) { send("403 Forbidden","text/plain","") }

@@ -159,11 +159,12 @@ function useCatalog(params: Record<string, string>) {
   const key = JSON.stringify(params);
   useEffect(() => {
     let active = true;
+    const request = new AbortController();
     const id = setTimeout(
       () => {
         if (!document.hidden) {
           busy(true);
-          api<Asset[]>("catalog", params)
+          api<Asset[]>("catalog", params, request.signal)
             .then((a) => {
               if (active) {
                 set(a);
@@ -182,6 +183,7 @@ function useCatalog(params: Record<string, string>) {
     );
     return () => {
       active = false;
+      request.abort();
       clearTimeout(id);
     };
   }, [key, version]);
@@ -284,6 +286,10 @@ export function Artifacts() {
   const { view, change, projects, ops, compare, open, setCompare } = useDesk();
   const { items, error, loading } = useCatalog({
     term: view.q,
+    extension: view.extension || "",
+    minBytes: view.minBytes || "",
+    since: view.since ? String(Date.parse(view.since) / 1000) : "",
+    until: view.until ? String(Date.parse(view.until) / 1000 + 86399) : "",
     kind: view.filter,
     order: view.order,
     project: view.project,
@@ -352,6 +358,55 @@ export function Artifacts() {
           onChange={(mode) => change({ mode })}
         />
       </Tools>
+      <details className="search-options">
+        <summary>Path, date and size filters</summary>
+        <div className="toolbar">
+          <label>
+            Extension
+            <input
+              value={view.extension || ""}
+              placeholder="png"
+              onChange={(e) =>
+                change({ extension: e.target.value.replace(/^\./, "") })
+              }
+            />
+          </label>
+          <label>
+            Minimum bytes
+            <input
+              type="number"
+              min="0"
+              value={view.minBytes || ""}
+              onChange={(e) => change({ minBytes: e.target.value })}
+            />
+          </label>
+          <label>
+            From (UTC)
+            <input
+              type="date"
+              lang="en-US"
+              value={view.since || ""}
+              onChange={(e) => change({ since: e.target.value })}
+            />
+          </label>
+          <label>
+            Through (UTC)
+            <input
+              type="date"
+              lang="en-US"
+              value={view.until || ""}
+              onChange={(e) => change({ until: e.target.value })}
+            />
+          </label>
+          <button
+            onClick={() =>
+              change({ extension: "", minBytes: "", since: "", until: "" })
+            }
+          >
+            Clear filters
+          </button>
+        </div>
+      </details>
       {compare.length === 2 ? (
         <Compare />
       ) : compare.length === 1 ? (
