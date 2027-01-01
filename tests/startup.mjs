@@ -1,0 +1,30 @@
+import {chromium} from '../ui/node_modules/playwright/index.mjs'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {performance} from 'node:perf_hooks'
+import {resolve} from 'node:path'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome',headless:true})
+const page=await browser.newPage({viewport:{width:2560,height:1440}})
+const url='http://127.0.0.1:47631'
+const start=performance.now()
+const server=spawn(resolve('conductor.exe'),['serve'],{windowsHide:true,stdio:'pipe'})
+try{
+ const [line]=await once(server.stdout,'data')
+ assert.ok(String(line).includes(url),'Porta ocupada ou painel ausente')
+ console.log('Servidor pronto (ms)',performance.now()-start)
+ await page.goto(url)
+ await page.locator('.overview tbody tr').first().waitFor({timeout:5000})
+ await page.locator('.meters strong').first().waitFor({timeout:5000})
+ console.log('Painel com dados (ms)',performance.now()-start)
+ await page.locator('aside button').nth(2).click()
+ console.log('Projetos renderizados',await page.locator('tbody tr').count())
+ await page.locator('aside button').nth(7).click()
+ await page.locator('.toolbar input').fill('RAIN-PERSONAGENS')
+ await page.locator('.toolbar select').selectOption('Galeria')
+ await page.getByText('galeria.html',{exact:true}).first().waitFor({timeout:7000})
+ console.log('Filtro de galerias OK')
+}finally{
+ await browser.close()
+ if(server.exitCode===null)server.kill()
+}
