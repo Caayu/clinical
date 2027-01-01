@@ -1,5 +1,5 @@
 import {spawn,execFileSync,spawnSync} from 'node:child_process'
-import {mkdtempSync,mkdirSync,writeFileSync,existsSync,symlinkSync,readFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,existsSync,symlinkSync,realpathSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 import {once} from 'node:events'
 const exe=resolve(process.argv[2]||'conductor.exe')
-const dir=mkdtempSync(join(tmpdir(),'Teste operação '))
+// O TEMP do runner pode usar um alias 8.3. O Git grava o caminho longo no vínculo.
+const dir=realpathSync.native(mkdtempSync(join(tmpdir(),'Teste operação ')))
 const root=join(dir,'Projetos'),repo=join(root,"Ação d'Água"),tree=join(root,'Vínculo 2')
 const env={...process.env,CONDUCTOR_HOME:join(dir,'base'),CONDUCTOR_ROOT:root,USERPROFILE:dir}
 const raw=(...args)=>execFileSync(exe,args,{env,encoding:'utf8',windowsHide:true}).trim()

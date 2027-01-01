@@ -22,6 +22,7 @@ Os agentes identificados por processo podem ser instâncias auxiliares. A ativid
 
 ## Guias
 
+- [Como contribuir](CONTRIBUTING.md) · [Abrir uma issue](https://github.com/Caayu/conductor/issues/new/choose)
 - [CLI](docs/CLI.md) · [MCP e clientes](docs/MCP.md) · [Skill opcional](skills/conductor-operation/SKILL.md)
 - [Arquitetura](docs/ARCHITECTURE.md) · [Blood](docs/BLOOD-CAPABILITIES.md) · [Decisões](docs/DECISIONS.md)
 - [Segurança](docs/SECURITY.md) · [Testes](docs/TESTING.md) · [Desempenho](docs/PERFORMANCE.md)

@@ -1,0 +1,33 @@
+name: Relatar um problema
+description: Descreva um erro que possa ser reproduzido no Conductor.
+body:
+  - type: markdown
+    attributes:
+      value: Remova credenciais, caminhos pessoais e conteúdo de sessões. Não anexe o banco local.
+  - type: input
+    id: environment
+    attributes:
+      label: Ambiente
+      description: Informe a versão do Conductor ou o commit e a versão do Windows.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: Inclua a tela ou comando e um exemplo mínimo com dados de teste.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado observado
+      description: Se houver mensagem de erro, reproduza apenas a parte relevante.
+    validations:
+      required: true
