@@ -14,16 +14,16 @@ import {
   Lease,
 } from "./data";
 export const titles = [
-  "Mission Control",
-  "Agentes",
-  "Projetos",
-  "Operações",
+  "Vitals",
+  "Agents",
+  "Projects",
+  "Operations",
   "Worktrees",
-  "Recursos",
-  "Fila de recursos",
-  "Artefatos",
-  "Servidores MCP",
-  "Configurações",
+  "Resources",
+  "Queue",
+  "Artifacts",
+  "MCP servers",
+  "Settings",
 ];
 export type Field = "cpu" | "ram" | "gpu" | "vram" | "disk" | "self";
 export type Target =
@@ -171,7 +171,7 @@ function useController() {
       }
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Conexão indisponível");
+      setError(e instanceof Error ? e.message : "Connection unavailable");
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -181,7 +181,7 @@ function useController() {
     try {
       setConfig(await api<Config>("config", { key, value }));
       await refresh();
-      notify("Preferência salva");
+      notify("Settings saved");
     } catch (e) {
       fail(e);
     }

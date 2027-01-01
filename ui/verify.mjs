@@ -18,7 +18,7 @@ try {
     await page.setViewportSize({ width, height });
     const start = Date.now();
     await page.goto(
-      "http://127.0.0.1:" + (process.env.CONDUCTOR_PORT || 47631),
+      "http://127.0.0.1:" + (process.env.CLINICAL_PORT || 47631),
     );
     await page
       .locator(".meters strong,tbody tr")

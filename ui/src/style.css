@@ -3,7 +3,7 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: #4c4946 transparent;
+  scrollbar-color: var(--control) transparent;
 }
 body,
 h1,
@@ -31,7 +31,7 @@ button,
 input,
 select {
   background: var(--lift);
-  border: 1px solid #393734;
+  border: 1px solid var(--control);
   border-radius: var(--radius);
   padding: 8px 12px;
   font-size: 0.95rem;
@@ -71,8 +71,8 @@ button:disabled {
   cursor: default;
 }
 button:hover:not(:disabled) {
-  border-color: #59544f;
-  background: #252321;
+  border-color: var(--secondary);
+  background: var(--hover);
   color: var(--white);
 }
 button.primary {
@@ -181,7 +181,7 @@ kbd {
   font: inherit;
   font-size: 0.81rem;
   padding: 1px 4px;
-  border: 1px solid #413f3b;
+  border: 1px solid var(--control);
   border-radius: 3px;
   margin-left: auto;
 }
@@ -199,7 +199,7 @@ th,
 }
 h2,
 .head .link {
-  color: #f5f2ed;
+  color: var(--white);
   font-size: 1.14rem;
 }
 h3 {
@@ -212,7 +212,7 @@ h4,
 }
 aside {
   width: var(--side);
-  background: #0e0e0d;
+  background: var(--rail);
   border-right: 1px solid var(--edge);
   display: flex;
   flex-direction: column;
@@ -224,7 +224,7 @@ aside {
 .brand {
   height: calc(var(--toolbar) + 23px);
   flex-shrink: 0;
-  color: white;
+  color: var(--white);
   font: bold 1.7rem/1 var(--font);
   letter-spacing: -1.5px;
   padding: 0 var(--pad);
@@ -243,11 +243,11 @@ aside button {
   border-left: 3px solid transparent;
   height: clamp(38px, 3.5vh, 50px);
   gap: 11px;
-  color: #bebbb5;
+  color: var(--secondary);
 }
 aside button[aria-current="page"] {
-  background: #241316;
-  color: #ff6375;
+  background: var(--selected);
+  color: var(--accent);
   border-left-color: var(--blood);
 }
 aside h4 {
@@ -291,11 +291,11 @@ header {
 }
 .crumb {
   font-size: 0.9rem;
-  color: #cbc7bf;
+  color: var(--secondary);
 }
 .crumb svg {
   width: 13px;
-  color: #88837c;
+  color: var(--soft);
 }
 .search {
   width: min(25vw, 380px);
@@ -355,7 +355,7 @@ article {
 h1 {
   font: 600 clamp(27px, 1.9vw, 46px)/1.16 var(--font);
   letter-spacing: -0.062em;
-  color: white;
+  color: var(--white);
   overflow-wrap: anywhere;
 }
 section {
@@ -403,7 +403,7 @@ section {
   height: 36px;
 }
 .tabs button[aria-pressed="true"] {
-  color: white;
+  color: var(--white);
 }
 .tabs button[aria-pressed="true"]:after {
   position: absolute;
@@ -426,7 +426,7 @@ section {
   align-items: start;
 }
 .pulse .head {
-  background: #10100f;
+  background: var(--panel);
 }
 .meters {
   display: grid;
@@ -507,8 +507,8 @@ section {
   right: 0;
   max-width: 100%;
   padding: 3px 6px;
-  background: #020202;
-  color: white;
+  background: var(--surface);
+  color: var(--white);
   font-size: 0.85rem;
   z-index: 1;
   pointer-events: none;
@@ -516,10 +516,9 @@ section {
 .lane {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(105px, 1.25fr) minmax(88px, 1fr) minmax(
-      145px,
-      2.1fr
-    ) minmax(116px, 1.1fr);
+  grid-template-columns:
+    minmax(105px, 1.25fr) minmax(88px, 1fr) minmax(145px, 2.1fr)
+    minmax(116px, 1.1fr);
   min-height: var(--row);
   gap: 12px;
   padding: 6px var(--pad);
@@ -575,7 +574,7 @@ section {
     transparent 1px 25%
   );
   border-right: 1px solid var(--edge);
-  color: #a4a09a;
+  color: var(--muted);
 }
 .track > span {
   position: absolute;
@@ -734,7 +733,7 @@ section {
 .segments i {
   height: 9px;
   flex: 1;
-  background: #373733;
+  background: var(--axis);
 }
 .segments i.taken {
   background: var(--red);
@@ -769,7 +768,7 @@ section {
   overflow: hidden;
   align-items: center;
   justify-content: center;
-  background-color: #1b1b19;
+  background-color: var(--blueprint);
   background-image:
     linear-gradient(#ffffff06 1px, transparent 1px),
     linear-gradient(90deg, #ffffff06 1px, transparent 1px);
@@ -796,7 +795,7 @@ section {
   position: absolute;
   right: 8px;
   top: 8px;
-  background: #111;
+  background: var(--paper);
   padding: 7px;
   border: 1px solid var(--edge);
 }
@@ -844,7 +843,7 @@ section {
   transform: translate(-50%, -50%);
   border: 1px solid white;
   background: var(--surface);
-  color: white;
+  color: var(--white);
   padding: 4px;
 }
 .compare:focus-within {
@@ -924,19 +923,19 @@ th {
   text-overflow: ellipsis;
 }
 th {
-  background: #100f0e;
+  background: var(--panel);
   font-size: 0.91rem;
   color: var(--muted);
 }
 td {
   height: var(--row);
-  color: #ccc8c2;
+  color: var(--secondary);
 }
 td:first-child {
-  color: white;
+  color: var(--white);
 }
 td:last-child svg {
-  color: #918c83;
+  color: var(--muted);
 }
 tr[tabindex] {
   cursor: pointer;
@@ -993,8 +992,8 @@ tr[tabindex]:hover {
 }
 .danger,
 .toast {
-  background: #291719;
-  border: 1px solid #69343a;
+  background: var(--selected);
+  border: 1px solid var(--red);
   padding: 12px;
 }
 .toast {
@@ -1006,7 +1005,7 @@ tr[tabindex]:hover {
 dialog {
   background: var(--surface);
   color: var(--text);
-  border: 1px solid #464440;
+  border: 1px solid var(--control);
   padding: 0;
   width: min(550px, 96vw);
   max-width: 100%;
@@ -1071,7 +1070,7 @@ form label {
 }
 form input,
 form select {
-  color: white;
+  color: var(--white);
   font-size: 1rem;
 }
 .pair {
@@ -1109,7 +1108,7 @@ dd {
 .event {
   padding: 10px 16px;
   border-left: 2px solid var(--red);
-  background: #0e0e0d;
+  background: var(--rail);
 }
 .event b {
   display: block;
@@ -1120,10 +1119,10 @@ code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
-  background: #0b0b0a;
+  background: var(--black);
   font: 0.9rem/1.7 var(--font);
   padding: 12px;
-  color: #d2cdc5;
+  color: var(--secondary);
 }
 summary {
   cursor: pointer;

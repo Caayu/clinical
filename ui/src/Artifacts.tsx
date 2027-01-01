@@ -65,9 +65,9 @@ async function thumbnail(a: Asset, alive: () => boolean) {
   }
 }
 function artIcon(a: Asset) {
-  return a.kind === "Vídeo"
+  return a.kind === "Video"
     ? Film
-    : a.kind === "Imagem"
+    : a.kind === "Image"
       ? Image
       : a.kind === "Blender"
         ? Box
@@ -79,7 +79,7 @@ const Thumb = memo(
       [src, set] = useState("");
     useEffect(() => {
       set("");
-      if (a.kind !== "Imagem") return;
+      if (a.kind !== "Image") return;
       let alive = true;
       const io = new IntersectionObserver(
         ([entry]) => {
@@ -132,9 +132,9 @@ function Tile({ a, pick = false }: { a: Asset; pick?: boolean }) {
           {basename(a.project)} · {time(a.changed)}
         </small>
       </button>
-      {pick && a.kind === "Imagem" && (
+      {pick && a.kind === "Image" && (
         <button
-          aria-label={"Comparar " + basename(a.path)}
+          aria-label={"Compare " + basename(a.path)}
           aria-pressed={chosen}
           className="pick"
           onClick={() =>
@@ -193,9 +193,9 @@ export function Deliveries() {
   return (
     <section>
       <Head
-        name="Entregas recentes"
+        name="Recent deliveries"
         action={() => go(7)}
-        meta="Por modificação"
+        meta="By modification date"
       />
       {items.length ? (
         <div className="tiles recent">
@@ -205,8 +205,7 @@ export function Deliveries() {
         </div>
       ) : (
         <Empty>
-          {error ||
-            (loading ? "Consultando o índice…" : "Nenhum artefato indexado.")}
+          {error || (loading ? "Loading the index…" : "No artifacts indexed.")}
         </Empty>
       )}
     </section>
@@ -236,13 +235,13 @@ function Compare() {
   }, [compare]);
   return (
     <section>
-      <Head name="Comparar A/B">
+      <Head name="Compare A/B">
         <Tabs
-          items={{ slider: "Divisor", pair: "Lado a lado" }}
+          items={{ slider: "Slider", pair: "Side by side" }}
           value={mode}
           onChange={choose}
         />
-        <button onClick={() => setCompare([])}>Limpar</button>
+        <button onClick={() => setCompare([])}>Clear</button>
       </Head>
       <div className={"compare " + mode}>
         {imgs.map((s, i) => (
@@ -261,7 +260,7 @@ function Compare() {
           <>
             <div style={{ left: pos + "%" }} />
             <input
-              aria-label="Divisor A/B"
+              aria-label="Slider A/B"
               type="range"
               min="0"
               max="100"
@@ -303,21 +302,21 @@ export function Artifacts() {
     <>
       <Tools
         filters={[
-          "Galeria",
-          "Documento",
-          "Executável",
-          "Imagem",
-          "Vídeo",
+          "Gallery",
+          "Document",
+          "Executable",
+          "Image",
+          "Video",
           "Blender",
-          "Relatório",
+          "Report",
         ]}
       >
         <select
-          aria-label="Projeto"
+          aria-label="Project"
           value={view.project}
           onChange={(e) => change({ project: e.target.value, op: "" })}
         >
-          <option value="">Projetos</option>
+          <option value="">Projects</option>
           {projects.map((p) => (
             <option key={p.path} value={p.path}>
               {p.name}
@@ -325,11 +324,11 @@ export function Artifacts() {
           ))}
         </select>
         <select
-          aria-label="Operação"
+          aria-label="Operation"
           value={view.op}
           onChange={(e) => change({ op: e.target.value })}
         >
-          <option value="">Operação / pasta</option>
+          <option value="">Operation / folder</option>
           {ops
             .filter((o) => !view.project || view.project === o.project)
             .map((o) => (
@@ -337,18 +336,18 @@ export function Artifacts() {
             ))}
         </select>
         <select
-          aria-label="Ordenar"
+          aria-label="Sort"
           value={view.order}
           onChange={(e) => change({ order: e.target.value })}
         >
-          <option value="">Recentes</option>
-          <option value="old">Antigos</option>
-          <option value="size">Maior tamanho</option>
-          <option value="kind">Tipo</option>
-          <option value="project">Por projeto</option>
+          <option value="">Newest</option>
+          <option value="old">Oldest</option>
+          <option value="size">Largest</option>
+          <option value="kind">Type</option>
+          <option value="project">By project</option>
         </select>
         <Tabs
-          items={{ grid: "Grade", list: "Lista" }}
+          items={{ grid: "Grid", list: "List" }}
           value={view.mode || "grid"}
           onChange={(mode) => change({ mode })}
         />
@@ -357,29 +356,29 @@ export function Artifacts() {
         <Compare />
       ) : compare.length === 1 ? (
         <button onClick={() => setCompare([])}>
-          A · {basename(compare[0].path)} — Selecione outra imagem ou limpe
+          A · {basename(compare[0].path)} — Select a second image or clear
         </button>
       ) : null}
       <section>
         <Head
-          name="Acervo"
+          name="Library"
           meta={
             loading
-              ? "Carregando…"
+              ? "Loading…"
               : !rows.length
-                ? "Sem resultados"
+                ? "No results"
                 : view.offset + 1 + "–" + (view.offset + rows.length)
           }
         >
           <button
-            aria-label="Página anterior"
+            aria-label="Previous page"
             disabled={!view.offset}
             onClick={() => change({ offset: view.offset - 48 })}
           >
             <ChevronLeft />
           </button>
           <button
-            aria-label="Próxima página"
+            aria-label="Next page"
             disabled={items.length <= 48}
             onClick={() => change({ offset: view.offset + 48 })}
           >
@@ -388,25 +387,18 @@ export function Artifacts() {
         </Head>
         {view.op && !DEMO && (
           <p className="note">
-            Escopo do projeto da operação. Vínculos por pasta são inferidos.
+            Showing the operation's project. Folder associations are inferred.
           </p>
         )}
         {error ? (
           <Empty>{error}</Empty>
         ) : !rows.length ? (
           <Empty>
-            {loading ? "Buscando…" : "Sem arquivos para estes filtros."}
+            {loading ? "Searching…" : "No files match these filters."}
           </Empty>
         ) : view.mode === "list" ? (
           <Table
-            head={[
-              "Nome",
-              "Projeto",
-              "Tipo",
-              "Tamanho",
-              "Modificado",
-              "Caminho",
-            ]}
+            head={["Name", "Project", "Type", "Size", "Modified", "Path"]}
             keys={rows.map((a) => a.path)}
             rows={rows.map((a) => [
               basename(a.path),
@@ -424,7 +416,7 @@ export function Artifacts() {
               {group && (
                 <Head
                   name={basename(group)}
-                  meta={assets.length + " nesta página"}
+                  meta={assets.length + " on this page"}
                 />
               )}
               <div className="tiles">
@@ -467,7 +459,7 @@ export function AssetDetail({ a }: { a: Asset }) {
     set(undefined);
     error("");
     let active = true;
-    if (["Imagem", "Vídeo", "Documento", "Relatório"].includes(a.kind))
+    if (["Image", "Video", "Document", "Report"].includes(a.kind))
       api<Media>("preview", { path: a.path })
         .then((m) => {
           if (active) set(m);
@@ -491,36 +483,36 @@ export function AssetDetail({ a }: { a: Asset }) {
       {err && <p>{err}</p>}
       <Facts
         rows={{
-          Arquivo: a.path,
-          Tipo: a.kind,
-          Projeto: basename(a.project),
-          Operação: op?.id
-            ? op.id + (declared ? " · declarada" : " · inferida")
+          File: a.path,
+          Type: a.kind,
+          Project: basename(a.project),
+          Operation: op?.id
+            ? op.id + (declared ? " · reported" : " · inferred")
             : "—",
-          Tamanho: bytes(a.bytes ?? null),
-          Modificação: time(a.changed),
+          Size: bytes(a.bytes ?? null),
+          Modified: time(a.changed),
           Branch: project?.git.branch,
           Commit: a.sha,
-          Aprovação: a.approval || declared?.last?.approval || "Sem relato",
+          Approval: a.approval || declared?.last?.approval || "Unreported",
         }}
       />
       <div className="actions">
-        <CopyButton value={a.path} label="Caminho" />
+        <CopyButton value={a.path} label="Path" />
         {!DEMO && (
           <button onClick={() => api("folder", { path: a.path }).catch(fail)}>
             <FolderOpen />
-            Pasta de origem
+            Show in folder
           </button>
         )}
         {op && (
           <button onClick={() => open({ type: "op", value: op })}>
-            Operação <ArrowUpRight />
+            Operation <ArrowUpRight />
           </button>
         )}
       </div>
       <p className="note">
-        HTML, programas e scripts permanecem inertes. Abra o arquivo manualmente
-        pela pasta de origem.
+        HTML, programs and scripts stay inactive. Open files manually from their
+        folder.
       </p>
     </>
   );

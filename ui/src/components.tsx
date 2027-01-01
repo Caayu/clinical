@@ -10,7 +10,7 @@ import {
 import { now, states, tone, Operation } from "./data";
 import { useDesk } from "./useDesk";
 export const age = (n?: number) =>
-  n ? duration(Math.max(0, now() - n)) + " atrás" : "—";
+  n ? duration(Math.max(0, now() - n)) + " ago" : "—";
 export const duration = (n: number) =>
   n >= 86400
     ? Math.floor(n / 86400) + "d " + Math.floor((n % 86400) / 3600) + "h"
@@ -21,8 +21,9 @@ export const duration = (n: number) =>
         : Math.floor(n) + "s";
 export const clock = (n: number) =>
   n
-    ? new Date(n * 1000).toLocaleTimeString("pt-BR", {
+    ? new Date(n * 1000).toLocaleTimeString("en-US", {
         hour: "2-digit",
+        hourCycle: "h23",
         minute: "2-digit",
       })
     : "—";
@@ -85,7 +86,7 @@ export function Head({
 }
 export function CopyButton({
   value,
-  label = "Copiar",
+  label = "Copy",
 }: {
   value: string;
   label?: string;
@@ -105,7 +106,7 @@ export function CopyButton({
       }}
     >
       {ok ? <Check /> : <Copy />}
-      {ok ? "Copiado" : label}
+      {ok ? "Copied" : label}
     </button>
   );
 }
@@ -154,19 +155,19 @@ export function Tools({
         <Search />
         <input
           type="search"
-          aria-label="Filtrar"
-          placeholder="Buscar nesta visão   /"
+          aria-label="Filter"
+          placeholder="Filter this view   /"
           value={view.q}
           onChange={(e) => change({ q: e.target.value })}
         />
       </label>
       {filters && (
         <select
-          aria-label="Filtro"
+          aria-label="Filter"
           value={view.filter}
           onChange={(e) => change({ filter: e.target.value })}
         >
-          <option value="">Todos</option>
+          <option value="">All</option>
           {filters.map((f) => (
             <option key={f} value={f}>
               {states[f] || f}
@@ -190,7 +191,7 @@ export function Table({
   keys?: string[];
 }) {
   return !rows.length ? (
-    <Empty>Nenhum registro nesta seleção.</Empty>
+    <Empty>No matching records.</Empty>
   ) : (
     <div className="scroll">
       <table>
@@ -199,7 +200,7 @@ export function Table({
             {head.map((h) => (
               <th key={h}>{h}</th>
             ))}
-            {open && <th aria-label="Inspecionar" />}
+            {open && <th aria-label="Inspect" />}
           </tr>
         </thead>
         <tbody>

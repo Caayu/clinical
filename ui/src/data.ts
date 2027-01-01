@@ -15,6 +15,7 @@ export type Proc = {
   writes: number;
 };
 export type Metric = {
+  uptime?: number;
   disk?: number | null;
   self?: number | null;
   at: number;
@@ -42,6 +43,7 @@ export type Lease = {
   code: number | null;
 };
 export type Live = {
+  review?: string;
   pool?: { benchmark: string; interference: Pick<Proc, "name" | "pid">[] };
   history: Metric[];
   processes: Proc[];
@@ -149,36 +151,36 @@ export type Config = {
   exclude: string;
 };
 export const states: Record<string, string> = {
-  running: "Em andamento",
-  starting: "Iniciando",
-  testing: "Em teste",
-  executing_tool: "Executando ferramenta",
-  idle: "Ociosa",
-  waiting_user: "Aguardando usuário",
-  waiting_resource: "Aguardando recurso",
-  waiting_permission: "Aguardando permissão",
-  blocked: "Bloqueada",
-  interrupted: "Interrompida",
-  rate_limited: "Limite de uso",
-  review: "Para avaliação",
-  completed: "Concluída",
-  failed: "Falha",
-  unknown: "Sem relato",
-  active: "Em uso",
-  queued: "Na fila",
-  released: "Liberada",
-  cancelled: "Cancelada",
-  expired: "Expirada",
-  finished: "Finalizada",
-  abandoned: "Abandonada",
+  running: "Running",
+  starting: "Starting",
+  testing: "Testing",
+  executing_tool: "Using a tool",
+  idle: "Idle",
+  waiting_user: "Waiting for user",
+  waiting_resource: "Waiting for resource",
+  waiting_permission: "Waiting for permission",
+  blocked: "Blocked",
+  interrupted: "Interrupted",
+  rate_limited: "Rate limited",
+  review: "Needs review",
+  completed: "Completed",
+  failed: "Failed",
+  unknown: "Unreported",
+  active: "Active",
+  queued: "Queued",
+  released: "Released",
+  cancelled: "Canceled",
+  expired: "Expired",
+  finished: "Finished",
+  abandoned: "Abandoned",
 };
 export const basename = (p: string) => p.split(/[\\/]/).pop() || p;
 export const dirty = (p: Project) =>
   p.git.modified + p.git.staged + p.git.untracked + p.git.conflicts;
-export const numeric = (n: number) => n.toLocaleString("pt-BR");
+export const numeric = (n: number) => n.toLocaleString("en-US");
 export const time = (n: number) =>
   n
-    ? new Date(n * 1000).toLocaleString("pt-BR", {
+    ? new Date(n * 1000).toLocaleString("en-US", {
         day: "2-digit",
         month: "2-digit",
         hour: "2-digit",
@@ -209,7 +211,7 @@ export const tone = (s: string) =>
           : "amber";
 export async function api<T>(route: string, payload: object = {}): Promise<T> {
   if (DEMO) {
-    if (location.hash === "#demo-error") throw Error("Conexão indisponível");
+    if (location.hash === "#demo-error") throw Error("Connection unavailable");
     return structuredClone(
       demoApi(
         route,
@@ -220,7 +222,7 @@ export async function api<T>(route: string, payload: object = {}): Promise<T> {
   }
   const r = await fetch("/api/" + route, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Conductor": "1" },
+    headers: { "Content-Type": "application/json", "X-Clinical": "1" },
     body: JSON.stringify(payload),
   });
   if (!r.ok) throw Error("HTTP " + r.status);

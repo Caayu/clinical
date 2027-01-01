@@ -39,57 +39,57 @@ const tasks = [
     "MRD-217",
     "Codex",
     "running",
-    "Luz indireta calibrada",
-    "Comparar sombras na passagem norte",
+    "Calibrated indirect lighting",
+    "Compare shadows in the north passage",
   ],
   [
     "FLX-086",
     "Claude Code",
     "testing",
-    "Compilação incremental validada",
-    "Medir custo em 4K",
+    "Verified incremental compilation",
+    "Measure frame time at 4K",
   ],
   [
     "ATL-042",
     "Gemini CLI",
     "review",
-    "Painel de navegação exportado",
-    "Aprovar o contraste do HUD",
+    "Exported the navigation panel",
+    "Review HUD contrast",
   ],
   [
     "MRD-212",
     "Claude Code",
     "waiting_resource",
-    "Cenas de validação prontas",
-    "Rodar a bateria de captura",
+    "Prepared validation scenes",
+    "Run capture suite",
   ],
   [
     "MRD-206",
     "Codex",
     "blocked",
-    "Banco de impulsos convertido",
-    "Confirmar formato do áudio",
+    "Converted impulse bank",
+    "Confirm audio format",
   ],
   [
     "RLY-101",
     "Codex",
     "failed",
-    "Relatório parcial gerado",
-    "Rever o limite de memória",
+    "Generated partial report",
+    "Review the memory limit",
   ],
   [
     "INK-033",
     "Claude Code",
     "completed",
-    "Lâminas de impressão publicadas",
-    "Arquivar catálogo",
+    "Published print layouts",
+    "Archive catalog",
   ],
   [
     "FLX-074",
     "Gemini CLI",
     "completed",
-    "Mapa de normais entregue",
-    "Revisar material",
+    "Delivered normal map",
+    "Review material",
   ],
 ];
 const positions = [1, 5, 6, 3, 2, 7, 8, 4];
@@ -137,8 +137,8 @@ const ops: Operation[] = tasks.map(([id, owner, state, milestone, next], i) => {
     next,
     objective: next,
     pending: state === "completed" ? "" : next,
-    tests: i === 5 ? "Falha no teste de volume" : "Teste de integração local",
-    blockers: i === 4 ? "Formato de amostra indefinido" : "",
+    tests: i === 5 ? "Volume test failed" : "Local integration test",
+    blockers: i === 4 ? "Missing sample format" : "",
     dependencies: i === 3 ? "FLX-086" : "",
     docs: "docs/plan.md",
     delivery: i === 2 ? "interface.png" : "",
@@ -147,7 +147,7 @@ const ops: Operation[] = tasks.map(([id, owner, state, milestone, next], i) => {
     session: "session-" + (80 + i),
     usage: null,
     pid: String(6150 + i),
-    decisions: "Manter o fluxo local",
+    decisions: "Keep processing local",
     approval: i === 2 ? "pending" : "",
   };
   return {
@@ -170,7 +170,7 @@ const ops: Operation[] = tasks.map(([id, owner, state, milestone, next], i) => {
         state: "starting",
         agent: owner,
         sha: sha(p),
-        details: { ...last, milestone: "Escopo confirmado" },
+        details: { ...last, milestone: "Confirmed scope" },
       },
     ],
   };
@@ -184,7 +184,7 @@ const procs: Proc[] = [
   "Godot",
   "Blender",
   "clang",
-  "conductor",
+  "clinical",
   "node",
   "Terminal",
 ].map((n, i) => ({
@@ -209,7 +209,7 @@ const queue: Lease[] = ["benchmark", "benchmark", "gpu", "cpu", "gpu"].map(
     started: i === 1 || i === 2 ? 0 : epoch - 515,
     expires: i >= 3 ? epoch - 420 : epoch + 310,
     state: ["active", "queued", "queued", "finished", "expired"][i],
-    reason: i === 1 || i === 2 ? "Reserva incompatível" : "",
+    reason: i === 1 || i === 2 ? "Incompatible lease" : "",
     pid: i ? 0 : 6150,
     ended: i >= 3 ? epoch - 420 : 0,
     code: i === 3 ? 0 : null,
@@ -224,6 +224,7 @@ const history: Metric[] = Array.from({ length: 120 }, (_, i) => {
     );
   return {
     at: epoch - i * 5,
+    uptime: 176807 - i * 5,
     cpu: Math.round(252 + 354 * f(0)),
     ram: Math.floor((17.3 + 2 * f(2)) * GiB),
     total: 32 * GiB,
@@ -238,13 +239,13 @@ const history: Metric[] = Array.from({ length: 120 }, (_, i) => {
 const assets: Asset[] = Array.from({ length: 84 }, (_, i) => {
   const op = ops[[0, 1, 2, 3, 4, 6, 7][i % 7]];
   const kind = [
-    "Imagem",
-    "Imagem",
-    "Imagem",
-    "Vídeo",
-    "Relatório",
-    "Imagem",
-    "Documento",
+    "Image",
+    "Image",
+    "Image",
+    "Video",
+    "Report",
+    "Image",
+    "Document",
     "Blender",
   ][i % 8];
   const title = [
@@ -272,7 +273,7 @@ const assets: Asset[] = Array.from({ length: 84 }, (_, i) => {
     bytes: 332701 + i * 271317,
     op: op.id,
     sha: op.sha,
-    approval: i === 2 ? "Para avaliação" : "",
+    approval: i === 2 ? "Needs review" : "",
   };
 });
 // Vector covers are generated only for demonstration assets.
@@ -364,7 +365,7 @@ export function demoApi(
             client: tasks[i][1],
             command: "tool.exe",
             transport: "stdio",
-            status: i === 2 ? "Ausente" : "Encontrado",
+            status: i === 2 ? "Missing" : "Found",
           }));
     case "live":
       return {
@@ -458,7 +459,7 @@ export function demoApi(
     }
     case "preview":
       if (!body.path.endsWith(".png"))
-        return { text: "Prévia de demonstração · arquivo fictício" };
+        return { text: "Demo preview · synthetic file" };
       return {
         src: cover(
           Math.max(
@@ -470,6 +471,6 @@ export function demoApi(
     case "reconcile":
       return { checked: projects.length, missing: 0 };
     default:
-      throw Error("Ação indisponível na demonstração");
+      throw Error("Action unavailable in the demo");
   }
 }

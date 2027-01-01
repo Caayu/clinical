@@ -12,7 +12,7 @@ import {
 } from "./components";
 import { basename, now, Operation, states, time, tone } from "./data";
 import { useDesk } from "./useDesk";
-export const opModes = { timeline: "Timeline", list: "Lista", board: "Kanban" };
+export const opModes = { timeline: "Timeline", list: "List", board: "Kanban" };
 
 export function Timeline({
   items,
@@ -27,18 +27,18 @@ export function Timeline({
   const ticks = [0, 1, 2, 3, 4].map((i) => clock(t - span + (i * span) / 4));
   const position = (ts: number) =>
     Math.max(0, Math.min(100, (100 * (ts - t + span)) / span));
-  if (!items.length) return <Empty>Sem operações nesta seleção.</Empty>;
+  if (!items.length) return <Empty>No matching operations.</Empty>;
   return (
     <div className="timeline">
       <div className="lane ticks">
-        <span>Operação / projeto</span>
-        <span>Agente</span>
+        <span>Operation / project</span>
+        <span>Agent</span>
         <div>
           {ticks.map((k, i) => (
             <small key={i}>{k}</small>
           ))}
         </div>
-        <span>Estado</span>
+        <span>State</span>
       </div>
       {items.map((o) => {
         const start = o.started || 0,
@@ -47,9 +47,9 @@ export function Timeline({
         const title = [
           o.id,
           basename(o.project),
-          o.owner || "Sem agente",
-          start ? "Início " + time(start) : "Início desconhecido",
-          "Último registro " + time(last),
+          o.owner || "Unassigned",
+          start ? "Start " + time(start) : "Unknown start",
+          "Last report " + time(last),
           o.last?.next || o.origin,
         ].join(" · ");
         return (
@@ -60,7 +60,7 @@ export function Timeline({
             onClick={() => open({ type: "op", value: o })}
             title={
               title +
-              " · Faixa entre registros, sem medição de atividade contínua"
+              " · Interval between records, no continuous activity measurement"
             }
           >
             <span>
@@ -71,7 +71,7 @@ export function Timeline({
               {o.owner || "—"}
               <small>
                 {start && last >= start
-                  ? duration(last - start) + " registrados"
+                  ? duration(last - start) + " recorded"
                   : age(last)}
               </small>
             </span>
@@ -96,8 +96,8 @@ export function Timeline({
                   {start && last < t - span
                     ? time(last)
                     : start
-                      ? "Um registro"
-                      : "Início desconhecido"}
+                      ? "One record"
+                      : "Unknown start"}
                 </small>
               )}
             </span>
@@ -107,8 +107,8 @@ export function Timeline({
       })}
       {!short && (
         <p className="note">
-          Janela de 60 min · Barras ligam o início ao último relato. Intervalos
-          sem evidência não medem trabalho contínuo.
+          60-minute window · Bars connect first and latest reports. Time between
+          reports is unverified.
         </p>
       )}
     </div>
@@ -124,7 +124,7 @@ export function OperationView({
   short?: boolean;
 }) {
   const { open } = useDesk();
-  if (!items.length) return <Empty>Sem operações nesta seleção.</Empty>;
+  if (!items.length) return <Empty>No matching operations.</Empty>;
   if (mode === "board")
     return (
       <div className="board">
@@ -153,15 +153,15 @@ export function OperationView({
       <Table
         head={
           short
-            ? ["Operação", "Agente", "Estado", "Relato"]
+            ? ["Operation", "Agent", "State", "Report"]
             : [
-                "Operação e próxima ação",
-                "Projeto",
-                "Agente",
-                "Estado",
-                "Prioridade",
-                "Origem",
-                "Atualização",
+                "Operation and next action",
+                "Project",
+                "Agent",
+                "State",
+                "Priority",
+                "Source",
+                "Updated",
               ]
         }
         keys={items.map((o) => o.id)}
@@ -199,11 +199,11 @@ export function Operations() {
       match(o.id, o.project, o.owner, o.last?.next) &&
       (!view.filter ||
         o.state === view.filter ||
-        (view.filter === "Em curso" && tasks.includes(o))),
+        (view.filter === "In progress" && tasks.includes(o))),
   );
   return (
     <>
-      <Tools filters={["Em curso", ...new Set(ops.map((o) => o.state))]}>
+      <Tools filters={["In progress", ...new Set(ops.map((o) => o.state))]}>
         <Tabs
           items={opModes}
           value={view.mode || "timeline"}
@@ -211,7 +211,7 @@ export function Operations() {
         />
       </Tools>
       <section>
-        <Head name="Operações" meta={items.length} />
+        <Head name="Operations" meta={items.length} />
         <OperationView items={items} mode={view.mode || "timeline"} />
       </section>
     </>

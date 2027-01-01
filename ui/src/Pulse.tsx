@@ -16,8 +16,8 @@ export const labels = {
   ram: "RAM",
   gpu: "GPU",
   vram: "VRAM",
-  disk: "Disco",
-  self: "Conductor",
+  disk: "Disk",
+  self: "Clinical",
 };
 const icons = [Cpu, MemoryStick, Microchip, CircuitBoard, HardDrive, Activity];
 export const value = (k: Field, n?: number | null) =>
@@ -49,7 +49,7 @@ export const Trace = memo(function Trace({
 }) {
   const [idx, set] = useState<number | null>(null);
   const { peak, average, count } = statistics(h, k);
-  if (peak == null) return <span className="absent">Sem medição</span>;
+  if (peak == null) return <span className="absent">No reading</span>;
   const high =
     k === "cpu"
       ? 1000
@@ -86,9 +86,9 @@ export const Trace = memo(function Trace({
         labels[k] +
         ", " +
         count +
-        " amostras, pico " +
+        " samples, peak " +
         value(k, peak) +
-        ", média " +
+        ", mean " +
         value(k, average)
       }
       onMouseMove={(e) => {
@@ -179,6 +179,7 @@ export const Trace = memo(function Trace({
     </span>
   );
 });
+import { duration } from "./components";
 export function Pulse() {
   const { live, open, stale, go } = useDesk(),
     h = live.history,
@@ -186,16 +187,22 @@ export function Pulse() {
   return (
     <section className="pulse">
       <Head
-        name="Pulso do sistema"
+        name="System vitals"
         action={() => go(5)}
-        meta={m ? clock(h.at(-1)!.at) + " — " + clock(m.at) : "Sem histórico"}
+        meta={m ? clock(h.at(-1)!.at) + " — " + clock(m.at) : "No history"}
       >
         <small>
-          {stale ? "Amostra indisponível ou antiga" : m?.count + " processos"}
+          {stale
+            ? "Missing or stale sample"
+            : m?.count +
+              " processes" +
+              (m?.uptime != null
+                ? " · Uptime " + duration(m.uptime)
+                : " · Uptime —")}
         </small>
       </Head>
       {!m ? (
-        <Empty>Sem telemetria do Windows.</Empty>
+        <Empty>Windows telemetry unavailable.</Empty>
       ) : (
         <div className="meters">
           {fields.map((k, i) => {
@@ -203,7 +210,7 @@ export function Pulse() {
             const v =
               k === "self" && m.self == null
                 ? live.processes
-                    .filter((p) => p.name.toLowerCase() === "conductor.exe")
+                    .filter((p) => p.name.toLowerCase() === "clinical.exe")
                     .reduce((n, p) => n + p.ram, 0) || null
                 : m[k];
             return (
@@ -223,16 +230,20 @@ export function Pulse() {
                       : k === "self"
                         ? "RAM"
                         : k === "disk"
-                          ? "E/S"
+                          ? "I/O"
                           : k === "vram"
-                            ? "Dedicada"
+                            ? "Dedicated"
                             : k === "gpu"
-                              ? "Motor máx."
+                              ? "Top engine"
                               : "Total"}
                   </small>
                 </span>
                 <strong>{value(k, v)}</strong>
                 <Trace h={h} k={k} />
+                <span className="limits">
+                  <span>Avg {value(k, statistics(h, k).average)}</span>
+                  <span>Max {value(k, statistics(h, k).peak)}</span>
+                </span>
               </button>
             );
           })}

@@ -32,23 +32,25 @@ import { Empty, Head, Table, Tools, clock } from "./components";
 import { DEMO } from "./data";
 import mark from "./mark.svg";
 import "./style.css";
+import "./clinical.css";
+import { ShiftPicker } from "./Shift";
 function SettingsView() {
   const { config: c, save } = useDesk();
   return c ? (
     <section>
-      <Head name="Ambiente local" meta="Windows x64" />
+      <Head name="Local environment" meta="Windows x64" />
       <div className="preferences">
-        <h3>Raízes monitoradas</h3>
+        <h3>Monitored roots</h3>
         {c.roots.map((p) => (
           <p key={p}>{p}</p>
         ))}
-        <code>conductor root "D:\Studio"</code>
-        <h3>Monitoramento</h3>
+        <code>clinical root "D:\Studio"</code>
+        <h3>Monitoring</h3>
         {(
           [
-            ["interval", "Intervalo de captura · 2 a 60 segundos"],
-            ["samples", "Retenção · 30 a 17.280 amostras"],
-            ["exclude", "Pastas excluídas · separadas por vírgula"],
+            ["interval", "Sampling interval · 2 to 60 seconds"],
+            ["samples", "Retention · 30 to 17,280 samples"],
+            ["exclude", "Excluded folders · comma-separated"],
           ] as const
         ).map(([k, t]) => (
           <label key={k}>
@@ -63,43 +65,43 @@ function SettingsView() {
           </label>
         ))}
         <label>
-          Interferência de Godot e Blender
+          Godot and Blender interference
           <select
             value={c.external}
             onChange={(e) => save("external", e.target.value)}
           >
-            <option value="warn">Avisar</option>
-            <option value="block">Aguardar saída</option>
+            <option value="warn">Warn</option>
+            <option value="block">Wait for exit</option>
           </select>
         </label>
         <label>
-          Modo silencioso
+          Quiet mode
           <input
             type="checkbox"
             checked={c.quiet === "1"}
             onChange={(e) => save("quiet", e.target.checked ? "1" : "0")}
           />
         </label>
-        <h3>Perfis Claude</h3>
-        <p>{c.profiles?.join(" · ") || "Nenhum perfil adicional"}</p>
-        <code>conductor profile "Studio" "D:\Studio\Perfil"</code>
-        <h3>Privacidade</h3>
+        <h3>Claude profiles</h3>
+        <p>{c.profiles?.join(" · ") || "No additional profiles"}</p>
+        <code>clinical profile "Studio" "D:\Studio\Profile"</code>
+        <h3>Privacy</h3>
         <p>
-          Loopback · Git em leitura · Sem captura de conversas ou argumentos.
-          Modelo, conta e contexto dependem de relatos.
+          Loopback only · Read-only Git · No conversations or arguments
+          collected. Model, account and context require reports.
         </p>
         {!document.documentElement.hasAttribute("data-demo") && (
           <a
             href={DEMO ? "#" : "#demo"}
             onClick={() => setTimeout(() => location.reload(), 15)}
           >
-            {DEMO ? "Sair da demonstração" : "Abrir demonstração fictícia"}
+            {DEMO ? "Exit demo" : "Open synthetic demo"}
           </a>
         )}
       </div>
     </section>
   ) : (
-    <Empty>Preferências indisponíveis.</Empty>
+    <Empty>Settings unavailable.</Empty>
   );
 }
 function Servers() {
@@ -114,25 +116,25 @@ function Servers() {
       <Tools filters={[...new Set(servers.map((m) => m.status))]} />
       <section>
         <Head
-          name="Diagnóstico passivo"
+          name="Passive diagnostics"
           meta={
             servers.length -
             new Set(servers.map((m) => m.name)).size +
-            " nomes repetidos"
+            " duplicate names"
           }
         />
         <p className="note">
-          O inventário verifica configuração e executável. Conexão e latência
-          permanecem desconhecidas.
+          The inventory checks configuration and executable paths. Connection
+          and latency remain unknown.
         </p>
         <Table
           head={[
-            "Servidor",
-            "Cliente",
-            "Transporte",
-            "Executável",
-            "Diagnóstico",
-            "Escopo",
+            "Server",
+            "Client",
+            "Transport",
+            "Executable",
+            "Diagnostics",
+            "Scope",
           ]}
           rows={rows.map((m) => [
             m.name,
@@ -237,13 +239,13 @@ function App() {
       <aside className={menu ? "open" : ""}>
         <div className="brand">
           <img alt="" src={mark} />
-          Conductor
+          CLINICAL
         </div>
         <nav>
           {nav(0)}
           <h4>Workspace</h4>
           {[1, 2, 3, 4].map(nav)}
-          <h4>Infraestrutura</h4>
+          <h4>Infrastructure</h4>
           {[5, 6, 7, 8].map(nav)}
         </nav>
         <div className="bottom">
@@ -252,11 +254,11 @@ function App() {
             <Radio />
             <span>
               {DEMO
-                ? "Demo isolada"
+                ? "Isolated demo"
                 : live.index === "busy"
-                  ? "Indexando…"
-                  : "Host local"}
-              <small>Blood · v0.2.0-rc.1</small>
+                  ? "Indexing…"
+                  : "Local host"}
+              <small>Written in Blood.</small>
             </span>
           </div>
         </div>
@@ -276,14 +278,14 @@ function App() {
           </button>
           <button
             className="plain"
-            aria-label="Voltar"
+            aria-label="Back"
             disabled={!d.canBack}
             onClick={d.back}
           >
             <ArrowLeft />
           </button>
           <span className="crumb">
-            Conductor <ChevronRight />
+            Clinical <ChevronRight />
             {titles[p]}
           </span>
           <button
@@ -291,9 +293,18 @@ function App() {
             onClick={() => open({ type: "palette" })}
           >
             <Search />
-            Buscar ou executar<kbd>Ctrl K</kbd>
+            Search or run<kbd>Ctrl K</kbd>
           </button>
-          {DEMO && <strong className="demo">DEMO · FICTÍCIO</strong>}
+          <ShiftPicker />
+          {!DEMO && live.review === "1" && (
+            <strong
+              className="demo"
+              title="Private snapshot. This queue is independent of your original installation."
+            >
+              Review · isolated queue
+            </strong>
+          )}
+          {DEMO && <strong className="demo">DEMO · SYNTHETIC</strong>}
           <span
             className={
               "status " +
@@ -304,17 +315,17 @@ function App() {
             {d.error
               ? "Offline"
               : live.quiet
-                ? "Silencioso"
+                ? "Quiet"
                 : stale
-                  ? "Sem leitura recente"
+                  ? "Stale"
                   : DEMO
-                    ? "Simulação"
-                    : "Ao vivo"}
+                    ? "Simulation"
+                    : "Live"}
           </span>
           <button
             className="plain"
-            title="Atualizar"
-            aria-label="Atualizar"
+            title="Refresh"
+            aria-label="Refresh"
             onClick={() => d.refresh()}
           >
             <RefreshCw />
@@ -326,12 +337,12 @@ function App() {
               <div className="eyebrow">
                 <em /> {String(p + 1).padStart(2, "0")} /{" "}
                 {full
-                  ? "INVESTIGAÇÃO"
+                  ? "INVESTIGATION"
                   : p === 0
-                    ? "CENTRAL DE OPERAÇÕES"
+                    ? "SYSTEM MONITOR"
                     : p < 5
                       ? "WORKSPACE"
-                      : "INFRAESTRUTURA"}{" "}
+                      : "INFRASTRUCTURE"}{" "}
                 <span>
                   · {live.history[0] ? clock(live.history[0].at) : "—"}
                 </span>
@@ -342,7 +353,7 @@ function App() {
               {full ? (
                 <button onClick={d.back}>
                   <ArrowLeft />
-                  Voltar
+                  Back
                 </button>
               ) : (
                 <>
@@ -353,8 +364,7 @@ function App() {
                         save("quiet", config?.quiet === "1" ? "0" : "1")
                       }
                     >
-                      {config?.quiet === "1" ? <Play /> : <Pause />}Modo
-                      silencioso
+                      {config?.quiet === "1" ? <Play /> : <Pause />}Quiet mode
                     </button>
                   )}
                   {[0, 3].includes(p) && (
@@ -363,7 +373,7 @@ function App() {
                       onClick={() => open({ type: "report" })}
                     >
                       <Plus />
-                      Nova operação
+                      New operation
                     </button>
                   )}
                   {[5, 6].includes(p) && (
@@ -372,7 +382,7 @@ function App() {
                       onClick={() => open({ type: "reserve" })}
                     >
                       <Plus />
-                      Reservar
+                      Reserve
                     </button>
                   )}
                 </>
@@ -381,12 +391,12 @@ function App() {
           </div>
           {d.error && (
             <div role="alert" className="danger">
-              Falha na comunicação · {d.error}
-              <button onClick={() => d.refresh()}>Tentar novamente</button>
+              Connection failed · {d.error}
+              <button onClick={() => d.refresh()}>Retry</button>
             </div>
           )}
           {d.loading ? (
-            <Empty>Carregando índice local…</Empty>
+            <Empty>Loading local index…</Empty>
           ) : full ? (
             <section className="details full">
               <Inspector target={full} />

@@ -14,10 +14,10 @@ import { useDesk } from "./useDesk";
 const family = (p: Project) => p.git.repo || p.path;
 const status = (p: Project) =>
   p.availability === "archived"
-    ? "Arquivado"
+    ? "Archived"
     : p.availability === "missing"
-      ? "Indisponível"
-      : p.git.warning || (p.git.branch ? dirty(p) + " alterações" : "Sem Git");
+      ? "Unavailable"
+      : p.git.warning || (p.git.branch ? dirty(p) + " changes" : "No Git");
 export function Explorer() {
   const { view, match, change, open, projects, ops, refresh, fail, notify } =
     useDesk();
@@ -34,19 +34,19 @@ export function Explorer() {
         p.git.branch,
         p.git.repo,
       ) &&
-      (view.filter === "Arquivados"
+      (view.filter === "Archived"
         ? p.availability === "archived"
         : p.availability !== "archived" &&
           (!view.filter ||
-            (view.filter === "Pendentes"
+            (view.filter === "Uncommitted"
               ? dirty(p)
-              : view.filter === "Ausentes"
+              : view.filter === "Missing"
                 ? p.availability === "missing"
-                : view.filter === "Conflitos"
+                : view.filter === "Conflicts"
                   ? p.git.conflicts
-                  : view.filter === "Atrás"
+                  : view.filter === "Behind"
                     ? p.git.behind
-                    : view.filter === "Vinculadas"
+                    : view.filter === "Linked"
                       ? p.git.repo && p.path !== p.git.repo
                       : !p.git.upstream))),
   );
@@ -60,7 +60,7 @@ export function Explorer() {
   async function check() {
     try {
       const x = await api<{ checked: number; missing: number }>("reconcile");
-      notify(x.checked + " verificados · " + x.missing + " indisponíveis");
+      notify(x.checked + " checked · " + x.missing + " unavailable");
       refresh();
     } catch (e) {
       fail(e);
@@ -70,29 +70,29 @@ export function Explorer() {
     <>
       <Tools
         filters={[
-          "Pendentes",
-          "Ausentes",
-          "Arquivados",
-          "Conflitos",
-          "Atrás",
-          "Vinculadas",
-          "Sem upstream",
+          "Uncommitted",
+          "Missing",
+          "Archived",
+          "Conflicts",
+          "Behind",
+          "Linked",
+          "No upstream",
         ]}
       >
         <button onClick={check}>
           <ScanSearch />
-          Reconciliar
+          Reconcile
         </button>
         <Tabs
-          items={{ table: "Tabela", tree: "Relações" }}
+          items={{ table: "Table", tree: "Relationships" }}
           value={view.mode || "table"}
           onChange={(mode) => change({ mode })}
         />
       </Tools>
       <section>
         <Head
-          name={tree ? "Referências locais" : "Inventário"}
-          meta={items.length + " diretórios · " + families.size + " grupos"}
+          name={tree ? "Local references" : "Inventory"}
+          meta={items.length + " directories · " + families.size + " groups"}
         />
         {view.mode === "tree" ? (
           <div className="families">
@@ -112,9 +112,9 @@ export function Explorer() {
                   <ChevronRight />
                   <FolderGit2 />
                   <b>{basename(k)}</b>
-                  <small>{ps.length} diretórios</small>
+                  <small>{ps.length} directories</small>
                   <small className="end">
-                    {ps.reduce((n, p) => n + dirty(p), 0)} alterações
+                    {ps.reduce((n, p) => n + dirty(p), 0)} changes
                   </small>
                 </button>
                 {expanded.includes(k) && (
@@ -125,7 +125,7 @@ export function Explorer() {
                           onClick={() => open({ type: "project", value: p })}
                         >
                           <GitBranch />
-                          {p.git.branch || "Sem branch"}
+                          {p.git.branch || "No branch"}
                           <small>{p.name}</small>
                         </button>
                         {ops
@@ -144,29 +144,29 @@ export function Explorer() {
                 )}
               </div>
             ))}
-            {!items.length && <Empty>Nenhum grupo encontrado.</Empty>}
+            {!items.length && <Empty>No matching groups.</Empty>}
           </div>
         ) : (
           <Table
             head={
               tree
                 ? [
-                    "Repositório",
+                    "Repository",
                     "Worktree",
                     "Branch",
                     "SHA",
                     "↑ / ↓",
-                    "Estado",
-                    "Conflitos",
+                    "State",
+                    "Conflicts",
                   ]
                 : [
-                    "Projeto",
+                    "Project",
                     "Stack",
                     "Branch",
-                    "Estado",
-                    "Arquivos",
-                    "Tamanho",
-                    "Atividade",
+                    "State",
+                    "Files",
+                    "Size",
+                    "Activity",
                   ]
             }
             keys={items.map((p) => p.path)}
@@ -179,7 +179,7 @@ export function Explorer() {
                     p.git.sha.slice(0, 8),
                     p.git.upstream
                       ? p.git.ahead + " / " + p.git.behind
-                      : "Sem upstream",
+                      : "No upstream",
                     status(p),
                     p.git.conflicts,
                   ]
@@ -210,7 +210,7 @@ export function ProjectDetail({ p }: { p: Project }) {
       await api("reconcile", { path: p.path, action });
       await refresh();
       close();
-      notify("Índice verificado. Histórico preservado.");
+      notify("Index checked. History preserved.");
     } catch (e) {
       fail(e);
     }
@@ -219,41 +219,41 @@ export function ProjectDetail({ p }: { p: Project }) {
     <>
       <p>{p.path}</p>
       <div className="actions">
-        <CopyButton value={p.path} label="Caminho" />
-        <button onClick={() => go(7, { project: p.path })}>Artefatos</button>
+        <CopyButton value={p.path} label="Path" />
+        <button onClick={() => go(7, { project: p.path })}>Artifacts</button>
         {p.availability === "missing" ? (
           <button onClick={() => reconcile("archive")}>
-            Arquivar referência
+            Archive reference
           </button>
         ) : p.availability === "archived" ? (
-          <button onClick={() => reconcile("restore")}>Restaurar</button>
+          <button onClick={() => reconcile("restore")}>Restore</button>
         ) : (
-          <button onClick={() => reconcile("check")}>Verificar pasta</button>
+          <button onClick={() => reconcile("check")}>Check folder</button>
         )}
       </div>
       <Facts
         rows={{
-          Estado: status(p),
-          Tecnologias: [...p.frameworks, ...p.languages].join(" · "),
-          Arquivos: numeric(p.files) + (p.partial ? " (parcial)" : ""),
-          Tamanho: bytes(p.bytes),
-          Atividade: time(p.changed),
-          Indexado: time(p.scanned),
+          State: status(p),
+          Stack: [...p.frameworks, ...p.languages].join(" · "),
+          Files: numeric(p.files) + (p.partial ? " (parcial)" : ""),
+          Size: bytes(p.bytes),
+          Activity: time(p.changed),
+          Indexed: time(p.scanned),
           Branch: g.branch,
-          Revisão: g.sha,
+          Revision: g.sha,
           Upstream: g.upstream,
-          "À frente / atrás": g.upstream
+          "Ahead / behind": g.upstream
             ? g.ahead + " / " + g.behind
-            : "Sem vínculo",
+            : "Unlinked",
           Staging: g.staged,
-          Modificados: g.modified,
-          Novos: g.untracked,
-          Conflitos: g.conflicts,
+          Modified: g.modified,
+          New: g.untracked,
+          Conflicts: g.conflicts,
           Stashes: g.stash,
-          Diagnóstico: g.warning || "Leitura local",
+          Diagnostics: g.warning || "Local snapshot",
         }}
       />
-      <h3>Operações</h3>
+      <h3>Operations</h3>
       {ops
         .filter((o) => o.project === p.path)
         .map((o) => (
@@ -263,10 +263,10 @@ export function ProjectDetail({ p }: { p: Project }) {
         ))}
       {(
         [
-          ["Arquivos pendentes", g.files],
-          ["Worktrees conhecidas", root.git.trees],
-          ["Referências locais e remotas", root.git.refs],
-          ["Commits recentes", g.commits],
+          ["Uncommitted files", g.files],
+          ["Known worktrees", root.git.trees],
+          ["Local and remote refs", root.git.refs],
+          ["Recent commits", g.commits],
         ] as const
       ).map(([k, list]) => (
         <details key={k}>

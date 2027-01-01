@@ -45,7 +45,7 @@ export function Attention() {
           ? states[o.state] +
             " · " +
             (o.last?.blockers || o.last?.next || age(o.updated))
-          : "Sem checkpoint há mais de 1h",
+          : "No checkpoint in over an hour",
         action: () => open({ type: "op", value: o }),
         icon: o.state === "review" ? FileCheck2 : AlertTriangle,
         severity: ["blocked", "failed"].includes(o.state) ? "red" : "gold",
@@ -58,27 +58,27 @@ export function Attention() {
   const clashes = projects.filter((p) => p.git.conflicts > 0);
   if (clashes.length)
     rows.unshift({
-      title: clashes.length + " projetos com conflitos",
-      why: "Git relata arquivos em conflito",
+      title: clashes.length + " projects with conflicts",
+      why: "Git reports file conflicts",
       icon: GitBranch,
       severity: "red",
-      action: () => go(4, { filter: "Conflitos" }),
+      action: () => go(4, { filter: "Conflicts" }),
     });
   if (missing.length)
     rows.push({
-      title: missing.length + " diretórios indisponíveis",
-      why: "Revisar sem perder checkpoints",
+      title: missing.length + " missing directories",
+      why: "Review and keep checkpoints",
       icon: AlertTriangle,
       severity: "gold",
-      action: () => go(2, { filter: "Ausentes" }),
+      action: () => go(2, { filter: "Missing" }),
     });
   if (changed.length)
     rows.push({
-      title: changed.length + " projetos com alterações",
-      why: "Staging, modificações ou arquivos novos",
+      title: changed.length + " projects with changes",
+      why: "Staged, modified or new files",
       icon: GitBranch,
       severity: "gold",
-      action: () => go(2, { filter: "Pendentes" }),
+      action: () => go(2, { filter: "Uncommitted" }),
     });
   if (
     tasks.some((o) =>
@@ -86,11 +86,11 @@ export function Attention() {
     )
   )
     rows.push({
-      title: "Operações na mesma pasta",
-      why: "Conferir worktrees declaradas",
+      title: "Operations in the same folder",
+      why: "Check reported worktrees",
       icon: GitBranch,
       severity: "gold",
-      action: () => go(3, { filter: "Em curso" }),
+      action: () => go(3, { filter: "In progress" }),
     });
   for (const q of live.queue.filter(
     (q) =>
@@ -99,15 +99,15 @@ export function Attention() {
   ))
     rows.push({
       title: q.resource + " #" + q.id,
-      why: q.state === "expired" ? "Reserva expirada · " + q.owner : q.reason,
+      why: q.state === "expired" ? "Expired lease · " + q.owner : q.reason,
       icon: Clock3,
       severity: "gold",
       action: () => open({ type: "lease", value: q }),
     });
   return (
     <section>
-      <Head name="Atenção" meta={rows.length + " sinais"} />
-      <div className="alerts" aria-label="Alertas do ambiente" role="region">
+      <Head name="Attention center" meta={rows.length + " signals"} />
+      <div className="alerts" aria-label="Environment alerts" role="region">
         {rows.length ? (
           rows.map(({ title, why, action, icon: Icon, severity }, i) => (
             <button key={i} className="item" onClick={action}>
@@ -120,7 +120,7 @@ export function Attention() {
             </button>
           ))
         ) : (
-          <Empty>Sem alertas nos dados disponíveis.</Empty>
+          <Empty>No alerts in available data.</Empty>
         )}
       </div>
     </section>
@@ -130,18 +130,18 @@ export function Scheduler() {
   const { live, open, go, reserved, external, stale } = useDesk();
   const busy = live.pool?.benchmark === "occupied" || reserved.length > 0;
   const status = busy
-    ? "Ocupado"
+    ? "Busy"
     : stale
-      ? "Amostra antiga"
+      ? "Stale sample"
       : external.length
-        ? "Interferência possível"
-        : "Fila livre";
+        ? "Possible interference"
+        : "Available";
   return (
     <section>
-      <Head name="Reservas" action={() => go(6)} meta={reserved.length}>
+      <Head name="Resource monitor" action={() => go(6)} meta={reserved.length}>
         <button onClick={() => open({ type: "reserve" })}>
           <Plus />
-          Reservar
+          Reserve
         </button>
       </Head>
       <button className="benchmark" onClick={() => go(6)}>
@@ -160,7 +160,7 @@ export function Scheduler() {
         </span>
         <span
           className="segments"
-          title="Um segmento por pedido · até 18 pedidos visíveis"
+          title="One segment per request · up to 18 requests"
         >
           {Array.from({ length: 18 }, (_, i) => (
             <i
@@ -176,9 +176,9 @@ export function Scheduler() {
           ))}
         </span>
         <small>
-          Exclusão cooperativa ·{" "}
-          {reserved.filter((q) => q.state === "active").length} em uso ·{" "}
-          {reserved.filter((q) => q.state === "queued").length} na fila
+          Cooperative access ·{" "}
+          {reserved.filter((q) => q.state === "active").length} active ·{" "}
+          {reserved.filter((q) => q.state === "queued").length} queued
         </small>
       </button>
       {reserved.slice(0, 2).map((q) => (
@@ -196,13 +196,13 @@ export function Scheduler() {
       ))}
       <button
         className="item mini"
-        onClick={() => go(5, { filter: "Externos" })}
+        onClick={() => go(5, { filter: "External" })}
       >
         <SquareTerminal />
         <span>
           {external.length
-            ? external.length + " processos Godot ou Blender observados"
-            : "Sem Godot ou Blender na amostra"}
+            ? external.length + " Godot or Blender processes observed"
+            : "No Godot or Blender in the last sample"}
         </span>
         <ArrowUpRight className="end" />
       </button>
@@ -224,9 +224,9 @@ export function Mission() {
         <div className="stack">
           <section>
             <Head
-              name="Operações ao vivo"
+              name="Live operations"
               action={() => go(3)}
-              meta={tasks.length + " em curso"}
+              meta={tasks.length + " active"}
             >
               <Tabs
                 items={opModes}
@@ -244,7 +244,7 @@ export function Mission() {
                 className="next"
                 onClick={() => open({ type: "op", value: first })}
               >
-                <span>Próxima ação</span>
+                <span>Next action</span>
                 <b>{first.id}</b>
                 <span>{first.last?.next}</span>
                 <ArrowUpRight className="end" />
@@ -253,9 +253,9 @@ export function Mission() {
           </section>
           <section>
             <Head
-              name="Processos de agentes"
+              name="Active agents"
               action={() => go(1)}
-              meta={agents.length + " observados"}
+              meta={agents.length + " observed"}
             />
             <div className="agentstrip">
               {agents.slice(0, 4).map((p) => (
@@ -265,13 +265,31 @@ export function Mission() {
                   onClick={() => open({ type: "agent", value: p })}
                 >
                   <Agent name={p.agent} />
-                  <small>PID {p.pid}</small>
+                  <small>
+                    PID {p.pid} · {age(p.start)}
+                  </small>
+                  {ops
+                    .filter(
+                      (o) =>
+                        Number(o.last?.pid) === p.pid &&
+                        p.start &&
+                        p.start <= o.updated,
+                    )
+                    .slice(0, 1)
+                    .map((o) => (
+                      <small
+                        key={o.id}
+                        title={[o.id, o.project, o.last?.next].join(" · ")}
+                      >
+                        {o.id} · {o.last?.model || o.owner}
+                      </small>
+                    ))}
                   <span>
                     {cpu(p.cpu)} <small>CPU</small> · {bytes(p.ram || null)}
                   </span>
                 </button>
               ))}
-              {!agents.length && <Empty>Nenhum agente observado.</Empty>}
+              {!agents.length && <Empty>No observed agents.</Empty>}
             </div>
           </section>
         </div>

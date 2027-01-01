@@ -48,7 +48,7 @@ function OperationDetail({ o }: { o: Operation }) {
     };
   }, [o.id]);
   if (failure) return <Empty>{failure}</Empty>;
-  if (!data) return <Empty>Carregando histórico…</Empty>;
+  if (!data) return <Empty>Loading history…</Empty>;
   const l = data.last,
     p = projects.find((x) => x.path === o.project);
   return (
@@ -63,62 +63,60 @@ function OperationDetail({ o }: { o: Operation }) {
           <Plus />
           Checkpoint
         </button>
-        <CopyButton value={compact} label="Copiar retomada" />
+        <CopyButton value={compact} label="Copy handoff" />
         <CopyButton value={JSON.stringify(data, null, 2)} label="JSON" />
       </div>
       <Facts
         rows={{
-          Objetivo: l?.objective,
-          Marco: l?.milestone,
-          "Próxima ação": l?.next,
-          Pendências: l?.pending,
-          Bloqueios: l?.blockers,
-          Dependências: l?.dependencies,
-          Decisões: l?.decisions,
-          Testes: l?.tests,
-          Evidências: l?.evidence,
-          Documentos: l?.docs,
-          Entrega: l?.delivery,
-          Aprovação: l?.approval,
+          Objective: l?.objective,
+          Milestone: l?.milestone,
+          "Next action": l?.next,
+          Pending: l?.pending,
+          Blockers: l?.blockers,
+          Dependencies: l?.dependencies,
+          Decisions: l?.decisions,
+          Tests: l?.tests,
+          Evidence: l?.evidence,
+          Documents: l?.docs,
+          Delivery: l?.delivery,
+          Approval: l?.approval,
         }}
       />
-      <h3>Identidade e contexto</h3>
+      <h3>Identity and context</h3>
       <Facts
         rows={{
-          Origem:
+          Source:
             o.origin === "report"
-              ? "Declarado pelo agente"
+              ? "Agent report"
               : o.origin === "import"
-                ? "Importado"
-                : o.origin + " · ID inferido",
-          Agente: o.owner,
-          Modelo: l?.model,
+                ? "Imported"
+                : o.origin + " · Inferred ID",
+          Agent: o.owner,
+          Model: l?.model,
           Effort: l?.effort,
-          Sessão: l?.session,
-          "PID declarado": l?.pid,
-          "Uso reportado": l?.usage ? JSON.stringify(l.usage) : null,
+          Session: l?.session,
+          "Reported PID": l?.pid,
+          "Reported usage": l?.usage ? JSON.stringify(l.usage) : null,
           Worktree: data.project,
           Branch: data.branch,
           Commit: data.sha,
-          Início: time(o.started || 0),
-          Atualização: time(o.updated),
+          Start: time(o.started || 0),
+          Updated: time(o.updated),
         }}
       />
       <div className="actions">
         {p && (
           <button onClick={() => open({ type: "project", value: p })}>
-            Inspecionar projeto
+            Inspect project
           </button>
         )}
-        <button onClick={() => go(7, { op: o.id })}>
-          Artefatos relacionados
-        </button>
+        <button onClick={() => go(7, { op: o.id })}>Related artifacts</button>
       </div>
       <details>
-        <summary>Arquivos relevantes no índice</summary>
-        <pre>{data.files?.join("\n") || "Sem arquivos informados."}</pre>
+        <summary>Relevant files in the index</summary>
+        <pre>{data.files?.join("\n") || "No files reported."}</pre>
       </details>
-      <h3>Checkpoints e eventos</h3>
+      <h3>Checkpoints and events</h3>
       {data.events?.length ? (
         data.events.map((e, i) => (
           <div className="event" key={i}>
@@ -131,14 +129,14 @@ function OperationDetail({ o }: { o: Operation }) {
             <p>{e.details.next}</p>
             {i > 0 && (
               <details>
-                <summary>Detalhes do relato</summary>
+                <summary>Report details</summary>
                 <pre>{JSON.stringify(e.details, null, 2)}</pre>
               </details>
             )}
           </div>
         ))
       ) : (
-        <Empty>Sem checkpoints registrados.</Empty>
+        <Empty>No recorded checkpoints.</Empty>
       )}
     </>
   );
@@ -161,13 +159,13 @@ export function Inspector({ target: x }: { target: Target }) {
       return (
         <Facts
           rows={{
-            Cliente: x.value.client,
-            Escopo: x.value.scope,
-            Executável: x.value.command,
-            Transporte: x.value.transport,
-            Diagnóstico: x.value.status,
-            Conexão: "Não verificada",
-            Latência: "Indisponível",
+            Client: x.value.client,
+            Scope: x.value.scope,
+            Executable: x.value.command,
+            Transport: x.value.transport,
+            Diagnostics: x.value.status,
+            Connection: "Unverified",
+            Latency: "Unavailable",
           }}
         />
       );
@@ -179,8 +177,8 @@ function Palette() {
     [pos, move] = useState(0);
   const items = [
     ...titles.map((title, i) => ({ title, run: () => go(i) })),
-    { title: "Nova operação", run: () => open({ type: "report" }) },
-    { title: "Reservar recurso", run: () => open({ type: "reserve" }) },
+    { title: "New operation", run: () => open({ type: "report" }) },
+    { title: "Reserve resource", run: () => open({ type: "reserve" }) },
     ...ops.map((o) => ({
       title: o.id,
       run: () => open({ type: "op", value: o }),
@@ -198,8 +196,8 @@ function Palette() {
         <Search />
         <input
           autoFocus
-          aria-label="Pesquisar"
-          placeholder="Ação, projeto ou operação"
+          aria-label="Search"
+          placeholder="Action, project or operation"
           value={term}
           onChange={(e) => {
             set(e.target.value);
@@ -233,7 +231,7 @@ function Palette() {
           <ArrowUpRight className="end" />
         </button>
       ))}
-      {!items.length && <Empty>Nenhum resultado.</Empty>}
+      {!items.length && <Empty>No results.</Empty>}
     </>
   );
 }
@@ -252,7 +250,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
         lease ? fields : { ...op?.last, ...fields },
       );
       close();
-      notify(lease ? "Solicitação registrada" : "Checkpoint salvo");
+      notify(lease ? "Request recorded" : "Checkpoint saved");
       refresh();
     } catch (e) {
       set((e as Error).message);
@@ -264,7 +262,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
       {lease ? (
         <>
           <label>
-            Recurso
+            Resource
             <select name="resource">
               {[
                 "benchmark",
@@ -281,7 +279,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
             </select>
           </label>
           <label>
-            Expiração em segundos
+            Expiration in seconds
             <input
               name="ttl"
               type="number"
@@ -292,15 +290,15 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
             />
           </label>
           <p>
-            Exclusividade cooperativa. Espere a reserva ficar em uso antes de
-            começar. Outros processos podem interferir.
+            Cooperative exclusivity. Wait for an active lease before starting.
+            Other processes can interfere.
           </p>
         </>
       ) : (
         <>
           <div className="pair">
             <label>
-              ID da operação
+              Operation ID
               <input
                 name="id"
                 required
@@ -311,7 +309,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
               />
             </label>
             <label>
-              Projeto
+              Project
               <select name="project" required defaultValue={op?.project}>
                 {projects.map((p) => (
                   <option key={p.path} value={p.path}>
@@ -323,7 +321,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
           </div>
           <div className="pair">
             <label>
-              Agente
+              Agent
               <input
                 required
                 name="agent"
@@ -331,7 +329,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
               />
             </label>
             <label>
-              Estado
+              State
               <select
                 name="state"
                 defaultValue={
@@ -350,12 +348,12 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
           </div>
           {(
             [
-              ["objective", "Objetivo"],
-              ["milestone", "Último marco"],
-              ["next", "Próxima ação"],
-              ["pending", "Pendências"],
-              ["tests", "Testes"],
-              ["blockers", "Bloqueios"],
+              ["objective", "Objective"],
+              ["milestone", "Latest milestone"],
+              ["next", "Next action"],
+              ["pending", "Pending"],
+              ["tests", "Tests"],
+              ["blockers", "Blockers"],
             ] as const
           ).map(([k, t]) => (
             <label key={k}>
@@ -364,17 +362,17 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
             </label>
           ))}
           <details>
-            <summary>Evidências e sessão</summary>
+            <summary>Evidence and session</summary>
             {(
               [
-                ["decisions", "Decisões"],
-                ["dependencies", "Dependências"],
-                ["docs", "Documentos"],
-                ["evidence", "Evidências"],
-                ["delivery", "Entrega"],
-                ["approval", "Aprovação"],
-                ["session", "Sessão"],
-                ["model", "Modelo"],
+                ["decisions", "Decisions"],
+                ["dependencies", "Dependencies"],
+                ["docs", "Documents"],
+                ["evidence", "Evidence"],
+                ["delivery", "Delivery"],
+                ["approval", "Approval"],
+                ["session", "Session"],
+                ["model", "Model"],
                 ["effort", "Effort"],
                 ["pid", "PID"],
               ] as const
@@ -389,7 +387,7 @@ function Editor({ op, lease }: { op?: Operation; lease: boolean }) {
       )}
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>
-        Confirmar
+        Confirm
       </button>
     </form>
   );
@@ -410,7 +408,7 @@ export function Dialog() {
   return (
     <dialog
       ref={ref}
-      aria-label={target ? nameOf(target) : palette ? "Comandos" : "Formulário"}
+      aria-label={target ? nameOf(target) : palette ? "Commands" : "Form"}
       className={target ? "drawer" : "dialog"}
       onCancel={(e) => {
         e.preventDefault();
@@ -438,19 +436,19 @@ export function Dialog() {
               target
                 ? nameOf(target)
                 : x.type === "reserve"
-                  ? "Reservar recurso"
+                  ? "Reserve resource"
                   : x.type === "report" && x.value
-                    ? "Novo checkpoint"
-                    : "Nova operação"
+                    ? "New checkpoint"
+                    : "New operation"
             }
           >
             {target && (
               <button onClick={() => go(view.page, { ...view, full: target })}>
                 <Expand />
-                Ampliar
+                Expand
               </button>
             )}
-            <button aria-label="Fechar" onClick={close}>
+            <button aria-label="Close" onClick={close}>
               <X />
             </button>
           </Head>

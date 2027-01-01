@@ -19,9 +19,8 @@ export function group(p: Proc) {
   if (/^blender/i.test(p.name)) return "Blender";
   if (/^(clang|cl\.|blood|cmake|cargo|gcc|msbuild|ninja)/i.test(p.name))
     return "Build";
-  if (/^(node|python|conductor|codex-|claude-)/i.test(p.name))
-    return "Auxiliares";
-  return "Sistema";
+  if (/^(node|python|clinical|codex-|claude-)/i.test(p.name)) return "Helpers";
+  return "System";
 }
 export function Processes() {
   const { view, live, change, match, open, ops, history } = useDesk(),
@@ -29,10 +28,10 @@ export function Processes() {
   const items = live.processes
     .filter(
       (p) =>
-        (!isAgent || group(p) !== "Sistema") &&
+        (!isAgent || group(p) !== "System") &&
         match(p.name, p.agent, p.pid, group(p)) &&
         (!view.filter ||
-          (view.filter === "Externos"
+          (view.filter === "External"
             ? ["Blender", "Godot"].includes(group(p))
             : group(p) === view.filter)),
     )
@@ -53,11 +52,9 @@ export function Processes() {
           <Pulse />
           <section>
             <Head
-              name="Histórico de recursos"
+              name="Live telemetry"
               meta={
-                h.length +
-                " amostras · GPU compartilhada " +
-                bytes(h[0]?.shared)
+                h.length + " samples · shared GPU memory " + bytes(h[0]?.shared)
               }
             />
             <div className="plots">
@@ -78,11 +75,9 @@ export function Processes() {
       )}
       <Tools
         filters={[
-          "Externos",
+          "External",
           ...new Set(
-            live.processes
-              .map(group)
-              .filter((k) => !isAgent || k !== "Sistema"),
+            live.processes.map(group).filter((k) => !isAgent || k !== "System"),
           ),
         ]}
       >
@@ -91,12 +86,12 @@ export function Processes() {
             change({ order: view.order === "CPU" ? "RAM" : "CPU" })
           }
         >
-          Ordenar · {view.order || "RAM"}
+          Sort · {view.order || "RAM"}
         </button>
       </Tools>
       {isAgent && (
         <section>
-          <Head name="Sessões com relato" meta="Dados declarados" />
+          <Head name="Reported sessions" meta="Agent reports" />
           <OperationView
             mode="list"
             items={ops.filter(
@@ -109,18 +104,18 @@ export function Processes() {
         </section>
       )}
       <section>
-        <Head name="Processos observados" meta={items.length} />
+        <Head name="Observed processes" meta={items.length} />
         <Table
           head={[
-            "Executável",
-            "Grupo",
+            "Executable",
+            "Group",
             "PID",
-            "Pai",
-            "Início",
+            "Parent",
+            "Start",
             "CPU",
             "RAM",
-            "Leitura",
-            "Escrita",
+            "Reads",
+            "Writes",
           ]}
           keys={items.map((p) => "pid" + p.pid)}
           rows={items.map((p) => [
@@ -146,25 +141,25 @@ export function ProcessDetail({ p }: { p: Proc }) {
     <>
       <Facts
         rows={{
-          Processo: p.name,
+          Process: p.name,
           PID: p.pid,
-          Grupo: group(p),
-          Origem: "Executável observado · grupo inferido",
-          "Estado da sessão": "Desconhecido",
-          Início: time(p.start),
-          Duração: p.start ? duration(now() - p.start) : null,
+          Group: group(p),
+          Source: "Observed executable · inferred group",
+          "Session state": "Unknown",
+          Start: time(p.start),
+          Duration: p.start ? duration(now() - p.start) : null,
           CPU: cpu(p.cpu),
           RAM: bytes(p.ram || null),
-          "Leitura de E/S": bytes(p.reads || null),
-          "Escrita de E/S": bytes(p.writes || null),
-          Pai:
+          "I/O reads": bytes(p.reads || null),
+          "I/O writes": bytes(p.writes || null),
+          Parent:
             (live.processes.find((x) => x.pid === p.parent)?.name || "—") +
             " · " +
             p.parent,
-          "GPU por processo": "Indisponível",
+          "Per-process GPU": "Unavailable",
         }}
       />
-      <h3>Conexões declaradas</h3>
+      <h3>Reported associations</h3>
       {ops
         .filter(
           (o) =>
@@ -175,7 +170,7 @@ export function ProcessDetail({ p }: { p: Proc }) {
             {o.id} · {o.owner}
           </button>
         ))}
-      <h3>Filhos observados</h3>
+      <h3>Observed children</h3>
       {live.processes
         .filter((x) => x.parent === p.pid)
         .map((x) => (
@@ -201,7 +196,7 @@ export function MetricDetail({ k }: { k: Field }) {
   const top = [...live.processes]
     .filter((p) =>
       k === "self"
-        ? p.name.toLowerCase() === "conductor.exe"
+        ? p.name.toLowerCase() === "clinical.exe"
         : k === "cpu"
           ? p.cpu != null
           : k === "ram"
@@ -215,29 +210,34 @@ export function MetricDetail({ k }: { k: Field }) {
       <Trace h={h} k={k} large />
       <Facts
         rows={{
-          Atual: value(
+          Current: value(
             k,
             h[0]?.[k] ??
               (k === "self"
                 ? top.reduce((s, p) => s + p.ram, 0) || null
                 : null),
           ),
-          Pico: value(k, peak),
-          Média: value(k, average),
-          Amostras: count,
-          Atualizado: time(h[0]?.at) + (stale ? " · antigo" : ""),
-          Reservas: reserved.map((l) => l.resource + " #" + l.id).join(", "),
+          ...(k === "gpu"
+            ? { VRAM: bytes(h[0]?.vram), "Shared memory": bytes(h[0]?.shared) }
+            : {}),
+          Peak: value(k, peak),
+          Mean: value(k, average),
+          Samples: count,
+          Updated: time(h[0]?.at) + (stale ? " · stale" : ""),
+          Reservations: reserved
+            .map((l) => l.resource + " #" + l.id)
+            .join(", "),
         }}
       />
-      <h3>Processos · medição atual</h3>
+      <h3>Processes · current measurement</h3>
       {top.length ? (
         <Table
-          head={["Nome", "CPU", "RAM"]}
+          head={["Name", "CPU", "RAM"]}
           rows={top.map((p) => [p.name, cpu(p.cpu), bytes(p.ram || null)])}
           open={(i) => open({ type: "agent", value: top[i] })}
         />
       ) : (
-        <Empty>Sem atribuição confiável por processo para este contador.</Empty>
+        <Empty>No reliable per-process attribution for this counter.</Empty>
       )}
       {ops
         .filter((o) =>
@@ -248,10 +248,10 @@ export function MetricDetail({ k }: { k: Field }) {
         )
         .map((o) => (
           <button key={o.id} onClick={() => open({ type: "op", value: o })}>
-            {o.id} · PID declarado
+            {o.id} · Reported PID
           </button>
         ))}
-      <button onClick={() => go(5)}>Histórico completo</button>
+      <button onClick={() => go(5)}>Full history</button>
     </>
   );
 }
@@ -269,7 +269,7 @@ function Release({ q }: { q: Lease }) {
           .catch(fail);
       }}
     >
-      {q.state === "active" ? "Liberar" : "Cancelar"}
+      {q.state === "active" ? "Release" : "Cancel"}
     </button>
   ) : null;
 }
@@ -285,30 +285,27 @@ export function Queue() {
       <Tools filters={[...new Set(live.queue.map((q) => q.state))]} />
       <section>
         <Head
-          name="Exclusividade cooperativa"
-          meta={
-            "Política · " +
-            (config?.external === "block" ? "aguardar" : "avisar")
-          }
+          name="Cooperative exclusivity"
+          meta={"Policy · " + (config?.external === "block" ? "wait" : "warn")}
         />
         <p className="note">
           {external.length
-            ? "Interferência possível · " +
+            ? "Possible interference · " +
               external.map((p) => p.name + " #" + p.pid).join(", ")
-            : "Nenhum processo Godot ou Blender na última leitura. Outros programas ainda podem interferir."}
+            : "No Godot or Blender in the latest sample. Other applications may interfere."}
         </p>
         <Table
           head={[
             "ID",
-            "Recurso",
-            "Cliente",
-            "Estado",
-            "Modo",
-            "Prioridade",
-            "Início",
-            "Fim / TTL",
-            "Motivo / saída",
-            "Ação",
+            "Resource",
+            "Client",
+            "State",
+            "Mode",
+            "Priority",
+            "Start",
+            "End / TTL",
+            "Reason / exit",
+            "Action",
           ]}
           rows={items.map((q) => [
             q.id,
@@ -334,18 +331,18 @@ export function LeaseDetail({ q }: { q: Lease }) {
       <Badge state={q.state} />
       <Facts
         rows={{
-          Recurso: q.resource,
-          Cliente: q.owner,
+          Resource: q.resource,
+          Client: q.owner,
           PID: q.pid || "—",
-          Modo: q.mode,
-          Prioridade: q.priority,
-          Criação: time(q.created),
-          Início: time(q.started),
-          Ocupação: q.started ? duration((q.ended || now()) - q.started) : "—",
-          Expiração: time(q.expires),
-          Término: time(q.ended),
-          Bloqueio: q.reason,
-          Saída: q.code,
+          Mode: q.mode,
+          Priority: q.priority,
+          Created: time(q.created),
+          Start: time(q.started),
+          Occupancy: q.started ? duration((q.ended || now()) - q.started) : "—",
+          Expires: time(q.expires),
+          Ended: time(q.ended),
+          "Blocked by": q.reason,
+          Exit: q.code,
         }}
       />
       <Release q={q} />
