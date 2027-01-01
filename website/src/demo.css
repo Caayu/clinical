@@ -1,24 +1,93 @@
-.web-banner{background:var(--surface);display:flex;align-items:center;justify-content:center;gap:1.5rem;padding:.55rem var(--gutter);border-bottom:1px solid var(--edge);color:var(--secondary);font:1rem/1.5 var(--font)}
-.web-banner a{color:var(--red);text-decoration:underline;text-underline-offset:3px}
-.web-banner span+span:before{content:"/";padding-right:1.5rem;color:var(--soft)}
-#root aside{top:2.65rem}
-@media(min-width:921px){.web-banner{position:sticky;top:0;z-index:5;height:2.65rem}#root header{top:2.65rem}}
-#root .brand img{width:2.05rem;aspect-ratio:1}
-#root .shifts button{min-width:32px;min-height:32px}
-#root .demo{display:none}
-@media(max-width:920px){
- .web-banner{font-size:.9rem;gap:10px;flex-wrap:wrap}
- .web-banner span+span:before{padding-right:10px}
- #root aside{top:0}
+.web-banner {
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 0.55rem var(--gutter);
+  border-bottom: 1px solid var(--edge);
+  color: var(--secondary);
+  font: 1rem/1.5 var(--font);
 }
-@media(max-width:650px){
- .web-banner{display:grid;grid-template-columns:auto auto;gap:0 16px;justify-content:space-between}
- .web-banner span+span:before{content:none}
- .web-banner span:nth-child(even){text-align:right}
- #root header{gap:4px}
- #root header button{padding:6px;min-height:36px}
- #root .shifts button{padding:4px;min-width:28px}
- #root .search{min-width:30px}
- #root .heading{flex-wrap:wrap}
- #root .tabs{flex-wrap:wrap}
+.web-banner a {
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.web-banner span + span:before {
+  content: "/";
+  padding-right: 1.5rem;
+  color: var(--soft);
+}
+#root aside {
+  top: 2.65rem;
+}
+@media (min-width: 921px) {
+  .web-banner {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 2.65rem;
+  }
+  #root header {
+    top: 2.65rem;
+  }
+}
+#root .brand img {
+  width: 2.05rem;
+  aspect-ratio: 1;
+}
+#root .shifts button {
+  min-width: 32px;
+  min-height: 32px;
+}
+#root .demo {
+  display: none;
+}
+@media (max-width: 920px) {
+  .web-banner {
+    font-size: 0.9rem;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .web-banner span + span:before {
+    padding-right: 10px;
+  }
+  #root aside {
+    top: 0;
+  }
+}
+@media (max-width: 650px) {
+  .web-banner {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 16px;
+    justify-content: space-between;
+  }
+  .web-banner span + span:before {
+    content: none;
+  }
+  .web-banner span:nth-child(even) {
+    text-align: right;
+  }
+  #root header {
+    gap: 4px;
+  }
+  #root header button {
+    padding: 6px;
+    min-height: 36px;
+  }
+  #root .shifts button {
+    padding: 4px;
+    min-width: 28px;
+  }
+  #root .search {
+    min-width: 30px;
+  }
+  #root .heading {
+    flex-wrap: wrap;
+  }
+  #root .tabs {
+    flex-wrap: wrap;
+  }
 }
