@@ -65,11 +65,11 @@ priv fn sample(mut prev: Previous) needs { Win } {
     let history=keep_samples()
     exec("""
         BEGIN IMMEDIATE;
-        INSERT OR REPLACE INTO samples SELECT unixepoch(), json_object('at',unixepoch(),'cpu',json(?1),'ram',?2+0,'total',?3+0,'gpu',json(?4),'vram',json(?5),'shared',json(?6),'count',?7+0);
+        INSERT OR REPLACE INTO samples SELECT unixepoch(), json_object('at',unixepoch(),'cpu',json(?1),'ram',?2+0,'total',?3+0,'gpu',json(?4),'vram',json(?5),'shared',json(?6),'count',?7+0,'disk',json(?9),'self',(SELECT sum(CASE WHEN value->>'name' LIKE 'conductor.exe' THEN value->>'ram' END) FROM json_each(?8)));
         DELETE FROM samples WHERE at <= (SELECT at FROM samples ORDER BY at DESC LIMIT 1 OFFSET $history);
         INSERT OR REPLACE INTO cache VALUES('processes',?8);
         COMMIT;
-    """,[std.json.encode(cpu),"${num(m[2])-num(m[3])}",m[2].clone(),std.json.encode(available(m[4])),std.json.encode(available(m[5])),std.json.encode(available(m[6])),"${procs.len()}",std.json.encode(procs)])
+    """,[std.json.encode(cpu),"${num(m[2])-num(m[3])}",m[2].clone(),std.json.encode(available(m[4])),std.json.encode(available(m[5])),std.json.encode(available(m[6])),"${procs.len()}",std.json.encode(procs),std.json.encode(available(at(m,7)))])
 }
 priv fn keep_samples() -> u64 needs { Win } {
     std.num.clamp<u64>(num(setting("samples","720")),30,17280)

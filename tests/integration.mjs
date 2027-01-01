@@ -1,5 +1,5 @@
 import {spawn,execFileSync,spawnSync} from 'node:child_process'
-import {mkdtempSync,mkdirSync,writeFileSync,existsSync,symlinkSync,realpathSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,existsSync,symlinkSync,realpathSync,renameSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
@@ -97,7 +97,7 @@ if(process.env.TEST_HTTP==='1'){
  const server=spawn(exe,['serve'],{env,windowsHide:true,stdio:'pipe'})
  try {
   await once(server.stdout,'data')
-  const base='http://127.0.0.1:47631'
+  const base=`http://127.0.0.1:${env.CONDUCTOR_PORT||47631}`
   const post=(route,data)=>fetch(base+'/api/'+route,{method:'POST',headers:{Origin:base,'X-Conductor':'1'},body:JSON.stringify(data)})
   assert.equal((await fetch(base+'/api/live',{method:'POST',body:'{}'})).status,403)
   assert.equal((await post('projects',{})).status,200)
@@ -110,6 +110,19 @@ if(process.env.TEST_HTTP==='1'){
   assert.ok(cli('artifacts').some(a=>a.path.endsWith('GALERIA.html')))
   assert.equal(cli('projects').find(p=>p.path===tree).scanned,old)
   assert.ok((await (await post('preview',{path:join(repo,'GALERIA.html')})).json()).error)
+  const catalog=await (await post('catalog',{project:repo,kind:'Galeria',order:'size',limit:'1'})).json()
+  assert.equal(catalog.length,1)
+  assert.ok(catalog[0].bytes>0)
+  const moved=join(dir,'moved')
+  renameSync(repo,moved)
+  assert.ok((await (await post('reconcile',{})).json()).missing>0)
+  assert.equal(cli('projects').find(p=>p.path===repo).availability,'missing')
+  await post('reconcile',{path:repo,action:'archive'})
+  assert.equal(cli('projects').find(p=>p.path===repo).availability,'archived')
+  assert.equal(cli('resume','TEST-001','json').events.length,1)
+  renameSync(moved,repo)
+  await post('reconcile',{path:repo,action:'restore'})
+  assert.equal(cli('projects').find(p=>p.path===repo).availability,'present')
   const {chromium}=await import('../ui/node_modules/playwright/index.mjs')
   const browser=await chromium.launch({channel:'chrome',headless:true})
   try{

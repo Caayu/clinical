@@ -91,7 +91,7 @@ priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
         WHERE id=?1 AND project=?2$check;
         INSERT INTO events(op,agent,at,state,details,git)
         SELECT ?1,?3,unixepoch(),?4,json_object('milestone',?6->>'milestone','next',?6->>'next','pending',?6->>'pending','tests',?6->>'tests',
-        'blockers',?6->>'blockers','docs',?6->>'docs','delivery',?6->>'delivery','model',?6->>'model','effort',?6->>'effort','session',?6->>'session','usage',?6->'usage'),?7
+        'blockers',?6->>'blockers','docs',?6->>'docs','delivery',?6->>'delivery','model',?6->>'model','effort',?6->>'effort','session',?6->>'session','objective',?6->>'objective','decisions',?6->>'decisions','evidence',?6->>'evidence','dependencies',?6->>'dependencies','approval',?6->>'approval','pid',?6->>'pid','usage',?6->'usage'),?7
         WHERE changes()=1;
         SELECT changes();
         COMMIT;
@@ -102,7 +102,7 @@ priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
 priv fn error_json(msg: str) -> str { "{\"error\":${json(msg)}}" }
 priv fn resume(id: str,format: str,n: u64) -> str needs { Win } {
     let data=sql("""
-        SELECT json_object('id',id,'project',project,'state',state,'agent',owner,'origin',origin,'updated',updated,'initial',initial,
+        SELECT json_object('id',id,'project',project,'state',state,'agent',owner,'started',started,'origin',origin,'updated',updated,'initial',initial,
         'branch',p.info->>'$.git.branch','sha',p.info->>'$.git.sha','scanned',p.scanned,
         'files',p.info->'$.git.files','last',json((SELECT details FROM events WHERE op=?1 ORDER BY id DESC LIMIT 1)),
         'events',(SELECT json_group_array(json_object('at',at,'agent',agent,'state',state,'details',json(details),'branch',git->>'branch','sha',git->>'sha','files',git->'files'))

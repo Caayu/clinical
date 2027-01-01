@@ -1,6 +1,6 @@
 // Blocking Winsock primitives. Routing, authorization and HTTP live in Blood.
 static SOCKET listener,client;
-int cd_listen(void){
+int cd_listen(unsigned short port){
     WSADATA w;
     if(WSAStartup(MAKEWORD(2,2),&w))return 0;
     listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
@@ -9,7 +9,7 @@ int cd_listen(void){
     struct sockaddr_in a={0};
     a.sin_family=AF_INET;
     a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-    a.sin_port=htons(47631);
+    a.sin_port=htons(port);
     return bind(listener,(struct sockaddr*)&a,sizeof(a))==0 && listen(listener,32)==0;
 }
 int cd_accept(void){

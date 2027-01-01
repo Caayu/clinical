@@ -2,7 +2,7 @@ namespace conductor
 
 priv extern service Win {
     fn install_dir() -> i32 = "cd_install_dir"
-    fn listen() -> i32 = "cd_listen"
+    fn listen(port:u16) -> i32 = "cd_listen"
     fn accept() -> i32 = "cd_accept"
     fn recv() -> u64 = "cd_recv"
     fn send(data: [u8]) = "cd_send"

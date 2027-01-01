@@ -29,13 +29,17 @@ priv fn dashboard() -> str needs { Win } {
     let q=leases("",50)
     let procs=cached("processes","[]")
     let mode=quiet()
+    let pool=resource_summary()
     let idx=json(cached("index","idle"))
-    "{\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx}"
+    "{\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx,\"pool\":$pool}"
 }
 priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
     match path {
         "/api/folder" | "/api/preview" => artifact_action(field(body,"path"),path=="/api/preview"),
+        "/api/catalog" => catalog(body),
+        "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),
+        "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
         "/api/live" => dashboard(),
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
@@ -55,7 +59,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     }
 }
 priv fn send(status: str,mime: str,content: str) needs { Win } {
-    Win.send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${content.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n\r\n")
+    Win.send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${content.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n\r\n")
     Win.send(content)
 }
 priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
@@ -71,18 +75,19 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
     let path=at(first,1)
     let method=at(first,0)
     let headers=head.lines()
-    if !headers.contains("host: 127.0.0.1:47631") { return false }
+    if !headers.contains("host: 127.0.0.1:${port()}") { return false }
     if method=="get" {
         match path {
             "/" => send("200 OK","text/html",html),
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.css" => send("200 OK","text/css",css),
+            "/candidate" => send("200 OK","text/plain","conductor-002"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }
         return true
     }
-    if method!="post" || !headers.contains("x-conductor: 1") || !headers.contains("origin: http://127.0.0.1:47631") || head.contains("transfer-encoding:") { return false }
+    if method!="post" || !headers.contains("x-conductor: 1") || !headers.contains("origin: http://127.0.0.1:${port()}") || head.contains("transfer-encoding:") { return false }
     let size=0u64
     for h in headers { if h.starts_with("content-length: ") { size=num(h[16..h.len()]) } }
     if size<2 || size>16384 { return false }
@@ -96,17 +101,24 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
     send("200 OK","application/json",api(path,body))
     true
 }
-priv fn serve() -> u8 needs { Win,std.sys.Host } {
+priv fn port() -> u16 needs {std.sys.Env} {
+    let n=num(std.os.env("CONDUCTOR_PORT") ?? "")
+    if n>=1024 && n<=65535 { n.to_u16() } else {47631}
+}
+priv fn stop_key(listen_port:u16) -> str {
+    if listen_port==47631 {"stop"} else {"stop-$listen_port"}
+}
+priv fn serve(companion:bool) -> u8 needs { Win,std.sys.Host } {
     if Win.install_dir()==0 {return 2}
     let html=std.sys.Fs.read_text("ui/dist/index.html") ?? ""
     let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
     let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
     if html=="" || js=="" || css=="" {output("Execute scripts\\build.ps1");return 2}
-    if Win.listen()==0 {output("Porta 47631 ocupada");return 3}
-    if !start_worker("monitor") || !start_worker("watch") {output("Falha ao iniciar coletores");return 4}
-    output("http://127.0.0.1:47631")
-    cache("stop","0")
-    while cached("stop","0")!="1" {
+    if Win.listen(port())==0 {output("Porta ${port()} ocupada");return 3}
+    if !companion && (!start_worker("monitor") || !start_worker("watch")) {output("Falha ao iniciar coletores");return 4}
+    output("http://127.0.0.1:${port()}")
+    cache(stop_key(port()),"0")
+    while cached(stop_key(port()),"0")!="1" {
         let accepted=Win.accept()
         if accepted<0 {continue}
         if accepted==0 {break}

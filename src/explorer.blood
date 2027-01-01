@@ -1,0 +1,77 @@
+namespace conductor
+
+// Additive metadata only. Legacy clients still insert four columns in artifacts.
+priv fn explorer_init() needs { Win } {
+    exec("""
+        CREATE TABLE IF NOT EXISTS availability(path TEXT PRIMARY KEY COLLATE NOCASE, state TEXT, checked INTEGER);
+        CREATE TABLE IF NOT EXISTS file_sizes(path TEXT PRIMARY KEY COLLATE NOCASE, bytes INTEGER, changed INTEGER) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS asset_size ON file_sizes(bytes DESC);
+        CREATE TRIGGER IF NOT EXISTS forget_size AFTER DELETE ON artifacts BEGIN DELETE FROM file_sizes WHERE path=old.path; END;
+    """)
+}
+
+// A missing folder might just be a disconnected disk. Retain its inventory and events.
+priv fn reconcile(path: str, action: str) -> str needs { Win } {
+    let paths=sql("SELECT json_group_array(path) FROM projects WHERE ?1='' OR path=?1",[path.clone()])
+    let missing=0u64
+    let checked=0u64
+    for item in std.json.decode<Vec<str>>(paths) ?? [] {
+        checked+=1
+        let present=allowed(item)
+        if !present { missing+=1 }
+        let old=sql("SELECT state FROM availability WHERE path=?1",[item.clone()])
+        let state=if action=="restore" && path!="" {
+            if present {"present"} else {"missing"}
+        } else if old=="archived" || (action=="archive" && path!="" && !present) {
+            "archived"
+        } else if present {"present"} else {"missing"}
+        if state!=old {
+            exec("INSERT OR REPLACE INTO availability VALUES(?1,?2,unixepoch())",[item.clone(),state.clone()])
+        }
+    }
+    if checked==0 && path!="" {return error_json("Projeto desconhecido")}
+    "{\"checked\":$checked,\"missing\":$missing}"
+}
+
+priv fn catalog(body:str) -> str needs {Win} {
+    let offset=std.num.clamp<u64>(num(field(body,"offset")),0,10000000)
+    let limit=bound(body,"limit",48,96)
+    let order=match field(body,"order") {
+        "size" => "s.bytes DESC,a.changed DESC",
+        "kind" => "a.kind,a.changed DESC",
+        "project" => "a.project,a.changed DESC",
+        "old" => "a.changed",
+        _ => "a.changed DESC",
+    }
+    let project=field(body,"project")
+    let kind=field(body,"kind")
+    let term=field(body,"term")
+    let op=field(body,"op")
+    let where_sql="1"
+    if project!="" {where_sql.push(" AND a.project=?1")}
+    if kind!="" {where_sql.push(" AND a.kind=?2")}
+    if term!="" {where_sql.push(" AND instr(lower(a.path),lower(?3))>0")}
+    if op!="" {where_sql.push(" AND a.project=(SELECT project FROM operations WHERE id=?4)")}
+    sql("""
+        SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed,'bytes',bytes))
+        FROM (SELECT a.path,a.project,a.kind,a.changed,s.bytes
+        FROM artifacts a LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
+        WHERE $where_sql ORDER BY $order,a.rowid DESC LIMIT $limit OFFSET $offset)
+    """,[project.clone(),kind.clone(),term.clone(),op.clone()])
+}
+
+priv fn resource_summary() -> str needs {Win} {
+    sql("""
+        SELECT json_object('mode','cooperative',
+          'benchmark',CASE WHEN EXISTS(SELECT 1 FROM leases WHERE state IN ('active','queued') AND expires>unixepoch()) THEN 'occupied' ELSE 'free' END,
+          'waiting',(SELECT count(*) FROM leases WHERE state='queued' AND expires>unixepoch()),
+          'reserved',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),
+          'interference',(SELECT json_group_array(json_object('name',value->>'name','pid',value->>'pid'))
+            FROM json_each((SELECT value FROM cache WHERE key='processes'))
+            WHERE lower(value->>'name') LIKE 'godot%.exe' OR lower(value->>'name')='blender.exe'))
+    """)
+}
+test "bounded catalog windows" {
+    assert bound("{\"limit\":\"200\"}","limit",48,96)==96
+    assert bound("{}","limit",48,96)==48
+}

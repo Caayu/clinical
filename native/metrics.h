@@ -4,15 +4,16 @@
 #include <pdhmsg.h>
 
 static PDH_HQUERY query;
-static PDH_HCOUNTER counters[3];
+static PDH_HCOUNTER counters[4];
 static void gpu_start(void){
     if(PdhOpenQueryW(NULL,0,&query)!=ERROR_SUCCESS)return;
     const wchar_t *paths[]={
         L"\\GPU Engine(*)\\Utilization Percentage",
         L"\\GPU Adapter Memory(*)\\Dedicated Usage",
-        L"\\GPU Adapter Memory(*)\\Shared Usage"
+        L"\\GPU Adapter Memory(*)\\Shared Usage",
+        L"\\PhysicalDisk(_Total)\\Disk Bytes/sec"
     };
-    for(int i=0;i<3;i++)
+    for(int i=0;i<4;i++)
         if(PdhAddEnglishCounterW(query,paths[i],0,&counters[i])!=ERROR_SUCCESS)counters[i]=NULL;
 }
 static long long gpu_count(int i){
@@ -38,8 +39,12 @@ size_t cd_metrics(void){
     if(!query)gpu_start();
     if(query)PdhCollectQueryData(query);
     if(!GetSystemTimes(&idle,&k,&u)||!GlobalMemoryStatusEx(&m))return 0;
-    append("%llu\t%llu\t%llu\t%llu\t%lld\t%lld\t%lld\n",ticks(k)+ticks(u),ticks(idle),
-        m.ullTotalPhys,m.ullAvailPhys,gpu_count(0),gpu_count(1),gpu_count(2));
+    PDH_FMT_COUNTERVALUE rate;
+    long long disk=-1;
+    if(counters[3] && PdhGetFormattedCounterValue(counters[3],PDH_FMT_LARGE,NULL,&rate)==ERROR_SUCCESS && rate.CStatus<=1)
+        disk=rate.largeValue;
+    append("%llu\t%llu\t%llu\t%llu\t%lld\t%lld\t%lld\t%lld\n",ticks(k)+ticks(u),ticks(idle),
+        m.ullTotalPhys,m.ullAvailPhys,gpu_count(0),gpu_count(1),gpu_count(2),disk);
     HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
     if(snap==INVALID_HANDLE_VALUE)return used;
     PROCESSENTRY32W p={.dwSize=sizeof(p)};

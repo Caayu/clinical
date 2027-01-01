@@ -6,7 +6,7 @@ priv fn tool_list(write:bool) -> str needs {Win} {
         let fields=match name {
             "resume_context" | "heartbeat" | "release" => "id",
             "reserve" => "resource ttl priority mode",
-            "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery",
+            "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery objective decisions dependencies evidence approval pid",
             "artifacts" => "term kind",
             _ => "",
         }
@@ -72,8 +72,8 @@ priv fn rpc(req:str,owner:str) -> str needs {Win} {
     let prefix="{\"jsonrpc\":\"2.0\",\"id\":$id,"
     if v!="" && !modern {return "$prefix\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":${json(v)}}}}"}
     let result=match method {
-        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"conductor","version":"0.1.0"}}}"#,
-        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"conductor","version":"0.1.0"},"capabilities":{"tools":{}}}"#,
+        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"conductor","version":"0.2.0-rc.1"}}}"#,
+        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"conductor","version":"0.2.0-rc.1"},"capabilities":{"tools":{}}}"#,
         "ping" => "{}",
         "tools/list" => tool_list(owner!=""),
         "tools/call" => {

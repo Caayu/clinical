@@ -10,14 +10,19 @@ priv fn artifact_action(path:str,preview:bool) -> str needs {Win,std.sys.Host} {
         return "{\"ok\":true}"
     }
     let n=lower(path)
-    let mime=if n.ends_with(".png") {"png"} else if n.ends_with(".jpg") {"jpeg"} else if n.ends_with(".webp") {"webp"} else {return error_json("Formato sem prévia")}
+    if n.ends_with(".md") || n.ends_with(".txt") {
+        let contents=read_small(path)
+        if contents=="" {return error_json("Texto vazio ou indisponível")}
+        return sql("SELECT json_object('text',substr(?1,1,16000))",[contents.clone()])
+    }
+    let mime=if n.ends_with(".png") {"image/png"} else if n.ends_with(".jpg") {"image/jpeg"} else if n.ends_with(".webp") {"image/webp"} else if n.ends_with(".mp4") {"video/mp4"} else if n.ends_with(".webm") {"video/webm"} else {return error_json("Formato sem prévia")}
     let st=try std.sys.Fs.lstat(path)
     if st is .Ok(info) {
         if info.len<4_194_304 && info.nlink==1 {
             let bytes=std.sys.Fs.read(path) ?? []
             if !bytes.is_empty() {
                 let content=std.enc.base64_str(bytes,.Standard)
-                return "{\"src\":\"data:image/$mime;base64,$content\"}"
+                return "{\"src\":\"data:$mime;base64,$content\"}"
             }
         }
     }
