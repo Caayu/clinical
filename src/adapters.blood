@@ -78,4 +78,3 @@ priv fn usage_adapter(adapter:str,line:str,ctx:str,profile:str) -> str needs {Wi
         SELECT json_patch(json_patch(json_remove(?1,'$.header'),?2),json_object('profile',?3,'adapter',?4||'/1','source',?4,'quality','Observed'))
     """,[ctx.clone(),data.clone(),profile.clone(),adapter.clone()])
 }
-

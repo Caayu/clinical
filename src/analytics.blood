@@ -120,4 +120,3 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
     """
     read_page("SELECT json_group_array(json(row)) FROM ($summary)",args,background)
 }
-

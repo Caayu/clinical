@@ -92,4 +92,3 @@ priv fn usage_cli(a:Vec<str>) -> u8 needs {Win,std.sys.Host} {
     if view=="export" && field(body,"format")=="csv" {output(usage_csv(page))} else {output(page)}
     0
 }
-

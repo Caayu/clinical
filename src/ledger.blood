@@ -152,4 +152,3 @@ priv fn usage_project(where_sql:str,params:Vec<str>) needs {Win} {
           CASE WHEN ok THEN cr*((rate->>'input')-(rate->>'read'))/1000000.0 END,rate FROM safe;
     """,params)
 }
-
