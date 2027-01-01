@@ -1,3 +1,11 @@
-# Trabalho com Claude Code
+# Clinical
 
-Siga [AGENTS.md](AGENTS.md). A rotina opcional de operações fica em [conductor-operation](skills/conductor-operation/SKILL.md). Consulte [MCP](docs/MCP.md) para escolher uma identidade por perfil. Preserve as configurações de outras contas.
+Follow [AGENTS.md](AGENTS.md), including the public MIT repository, American English, data compatibility, Clinical Engineering themes, privacy and owner-only artistic approval rules. Read [current progress](PROGRESS.md). Check the operation skill and cooperative queue before any measurement. Use only isolated fixtures for testing.
+
+## Blood community contributions
+
+Use Clinical as a real Windows validation project. The owner authorizes investigation of official code and dependencies, well-supported issues and comments, isolated forks, focused fixes with tests and documentation, upstream pull requests where accepted, technical review replies and updates to our own contributions using the owner's configured GitHub identity. Follow each project's contribution, license, attribution, AI disclosure and security policies. Never accept contracts or CLAs, merge upstream changes or force-push another contributor's branch.
+
+Before a lasting workaround, distinguish local mistakes, API misuse, design constraints, missing features, library issues, platform behavior and confirmed defects. Verify the responsible repository, current policy, latest release, open and closed issues, fixes and PRs. Reduce a problem in isolation. Report only new evidence with precise versions, environment, minimal steps, expected and actual behavior, sanitized diagnostics, impact and supported cause or mitigation when permitted. Never post speculative reports, private material or promotional content. Follow responsible disclosure for sensitive findings. Blood currently asks for issues only. Check its live policy again before contributing.
+
+Use isolated contribution directories per repository and topic, dedicated branches and explicit toolchain paths. Preserve the main installation. Where patches are accepted, reproduce, add a regression test, implement a narrow fix, run official tests and compare compatibility and benchmarks before submitting. Write respectfully in English, credit sources, disclose AI assistance as required and honor maintainer decisions. No activity quotas. Track outcomes and migration tests in [the upstream ledger](docs/UPSTREAM-CONTRIBUTIONS.md). Scope larger investigations as independent operations. Ask the owner before publishing a standalone library. Use official dependencies and retire workarounds only after validated upstream releases. Include Blood Community Contributions in delivery reports.
