@@ -52,12 +52,29 @@ priv fn catalog(body:str) -> str needs {Win} {
     if kind!="" {where_sql.push(" AND a.kind=?2")}
     if term!="" {where_sql.push(" AND instr(lower(a.path),lower(?3))>0")}
     if op!="" {where_sql.push(" AND a.project=(SELECT project FROM operations WHERE id=?4)")}
+    // Materialize only the selected rowids. Large offsets can stay on the time index.
+    let sort=field(body,"order")
+    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone()]
+    if sort=="kind" || kind!="" {
+        exec("CREATE INDEX IF NOT EXISTS art_type ON artifacts(kind,changed DESC)")
+    }
+    if sort=="project" || project!="" || op!="" {
+        exec("CREATE INDEX IF NOT EXISTS art_tree ON artifacts(project,changed DESC)")
+    }
+    let window="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql ORDER BY $order LIMIT $limit OFFSET $offset"
+    if sort=="size" {
+        // Read known sizes directly from the covering index. Older monitors may have
+        // written rows without sizes. Append these in time order after measured files.
+        let sized="SELECT a.rowid AS rid FROM file_sizes s INDEXED BY asset_size CROSS JOIN artifacts a ON a.path=s.path AND a.changed=s.changed WHERE $where_sql ORDER BY s.bytes DESC"
+        let unknown="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql AND NOT EXISTS(SELECT 1 FROM file_sizes s WHERE s.path=a.path AND s.changed=a.changed) ORDER BY a.changed DESC"
+        window="SELECT * FROM ($sized) UNION ALL SELECT * FROM ($unknown) LIMIT $limit OFFSET $offset"
+    }
     sql("""
-        SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed,'bytes',bytes))
-        FROM (SELECT a.path,a.project,a.kind,a.changed,s.bytes
-        FROM artifacts a LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
-        WHERE $where_sql ORDER BY $order,a.rowid DESC LIMIT $limit OFFSET $offset)
-    """,[project.clone(),kind.clone(),term.clone(),op.clone()])
+        WITH page AS MATERIALIZED ($window)
+        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',a.kind,'changed',a.changed,'bytes',s.bytes))
+        FROM page CROSS JOIN artifacts a ON a.rowid=page.rid
+        LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
+    """,args)
 }
 
 priv fn resource_summary() -> str needs {Win} {

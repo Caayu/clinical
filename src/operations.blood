@@ -57,6 +57,7 @@ priv fn documents(path: str) needs { Win,std.sys.Host } {
 priv fn operations(n: u64) -> str needs { Win } {
     sql("""
         SELECT json_group_array(json_object('id',id,'project',project,'owner',owner,'state',state,'priority',priority,'started',started,'updated',updated,'origin',origin,'initial',initial,
+            'marks',(SELECT json_group_array(at) FROM (SELECT at FROM events WHERE op=o.id AND at>=unixepoch()-3600 ORDER BY id DESC LIMIT 32)),
             'last',json((SELECT details FROM events e WHERE e.op=o.id ORDER BY e.id DESC LIMIT 1))))
         FROM (SELECT * FROM operations ORDER BY (state='unknown'),updated DESC LIMIT $n) o
     """)
@@ -119,6 +120,6 @@ priv fn resume(id: str,format: str,n: u64) -> str needs { Win } {
     "$prefix$b  \n$extra\n$suffix"
 }
 test "operation ids" {
-    assert operation_id("RAIN-PRODUCT-001") && !operation_id("2027") && !valid_id("../../x")
+    assert operation_id("STUDIO-PRODUCT-001") && !operation_id("2027") && !valid_id("../../x")
     assert !state_ok("anything")
 }

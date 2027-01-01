@@ -105,7 +105,7 @@ if(process.env.TEST_HTTP==='1'){
   assert.equal(data.id,'CLI-203')
   await wait(1600)
   const old=cli('projects').find(p=>p.path===tree).scanned
-  write(join(repo,'GALERIA.html'),'')
+  write(join(repo,'GALERIA.html'),'<html/>')
   for(let i=0;i<20&&!cli('artifacts').some(a=>a.path.endsWith('GALERIA.html'));i++)await wait(500)
   assert.ok(cli('artifacts').some(a=>a.path.endsWith('GALERIA.html')))
   assert.equal(cli('projects').find(p=>p.path===tree).scanned,old)
@@ -141,7 +141,7 @@ if(process.env.TEST_HTTP==='1'){
     await page.getByText('Solicitação registrada').waitFor()
     await page.locator('aside button').nth(6).click()
     await page.getByText('Liberar',{exact:true}).click()
-    await page.getByText('Liberada',{exact:true}).first().waitFor()
+    await page.locator('tbody').getByText('Liberada',{exact:true}).first().waitFor()
     assert.equal(cli('queue').find(q=>q.owner==='panel').state,'released')
     console.log('Fluxos UI de operação, checkpoint e reserva OK')
   }finally{await browser.close()}
