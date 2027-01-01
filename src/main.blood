@@ -17,6 +17,10 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "serve" => return serve(),
+        "monitor" | "watch" => worker(cmd,num(at(a,1)).to_u32(),at(a,2)),
+        "config" => output(configure(at(a,1),at(a,2))),
+        "artifacts" => output(artifacts(at(a,1),at(a,2),100)),
         "queue" => {schedule(); output(leases("",100))},
         "reserve" => {
             let id=request(at(a,1),"cli",at(a,4,"exclusive"),num(at(a,3,"5")),num(at(a,2,"300")),false)

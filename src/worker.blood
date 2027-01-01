@@ -1,0 +1,52 @@
+namespace conductor
+
+priv fn quiet() -> bool needs { Win } {
+    setting("quiet","0")=="1" || sql("SELECT 1 FROM leases WHERE resource='benchmark' AND state='active' AND expires>unixepoch()")=="1"
+}
+priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
+    let prev=Previous {ticks:Map.new()}
+    let tick=0u64
+    let dirty: Vec<str>=[]
+    while "${Win.birth(parent)}"==birth {
+        if role=="monitor" {schedule()}
+        if quiet() {std.time.sleep(std.time.seconds(3)); continue}
+        if role=="monitor" {
+            sample(mut prev)
+            let interval=std.num.clamp<u64>(num(setting("interval","5")),2,60)
+            std.time.sleep(std.time.seconds(interval.to_i64()))
+        } else {
+            let rs=std.json.decode<Vec<str>>(roots()) ?? []
+            for i in 0..rs.len() {
+                let r=clean(rs[i])
+                for line in result(Win.changes(r,i.to_u32())).lines() {
+                    let parts=lower(line).split("\\")
+                    let name=at(parts,0)
+                    let item=at(parts,1)
+                    if (ignore(item) && !(item==".git" && (line.ends_with("HEAD") || line.ends_with("index")))) || ignore(name) {continue}
+                    unique(mut dirty,lower("$r\\$name"))
+                    if sql("SELECT 1 FROM projects WHERE path=?1",[r.clone()])=="1" { unique(mut dirty,lower(r)) }
+                }
+            }
+            if tick==0 || tick%60==0 || !dirty.is_empty() {
+                cache("index","busy")
+                let _=discover(false,dirty)
+                dirty.clear()
+                cache("index","idle")
+            }
+            if tick%120==0 {
+                exec("DELETE FROM leases WHERE ended IS NOT NULL AND id NOT IN (SELECT id FROM leases ORDER BY id DESC LIMIT 1500); DELETE FROM events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY op ORDER BY id DESC) rn FROM events) WHERE rn>250)")
+            }
+            tick+=1
+            std.time.sleep(std.time.seconds(5))
+        }
+    }
+}
+priv fn start_worker(role: str) -> bool needs { Win,std.sys.Process } {
+    let command=std.sys.command(".\\conductor.exe")
+    command.args=[role.clone(),"${Win.pid()}","${Win.birth(Win.pid())}"]
+    let opts=std.sys.SpawnOptions {stdin:.Null, stdout:.Null,stderr:.Null,own_group:true,reset_sigpipe:false,detached:true}
+    let child: Option<std.sys.IoChild> = try std.sys.spawn_io(command,opts)
+    let .Some(proc)=move child else {return false}
+    let x=proc.detach()
+    match move x { .Ok(pid) => pid>0, .Err(e) => { let std.sys.IoDetachError {child: c, error: _}=move e; c.abort(); false } }
+}

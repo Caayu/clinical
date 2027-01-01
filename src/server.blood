@@ -1,0 +1,111 @@
+namespace conductor
+
+priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
+    sql("""
+        SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed))
+        FROM (SELECT * FROM artifacts WHERE (?1='' OR instr(lower(path),lower(?1))>0) AND (?2='' OR kind=?2)
+        ORDER BY changed DESC LIMIT $limit)
+    """,[term.clone(),kind.clone()])
+}
+priv fn config() -> str needs { Win } {
+    sql("SELECT json_object('roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
+      [setting("interval","5"),setting("samples","720"),setting("quiet","0"),setting("external","warn"),setting("exclude","")])
+}
+priv fn configure(key: str,value: str) -> str needs { Win } {
+    let ok=match key {
+        "quiet" => value=="0" || value=="1",
+        "interval" => num(value)>=2 && num(value)<=60,
+        "samples" => num(value)>=30 && num(value)<=17280,
+        "external" => value=="warn" || value=="block",
+        "exclude" => value.len()<500,
+        _ => false,
+    }
+    if !ok {return error_json("Opção inválida")}
+    exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
+    config()
+}
+priv fn dashboard() -> str needs { Win } {
+    let h=history(120)
+    let q=leases("",50)
+    let procs=cached("processes","[]")
+    let mode=quiet()
+    let idx=json(cached("index","idle"))
+    "{\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx}"
+}
+priv fn api(path: str,body: str) -> str needs { Win } {
+    let id=field(body,"id")
+    match path {
+        "/api/live" => dashboard(),
+        "/api/projects" => projects(2000),
+        "/api/operations" => operations(1000),
+        "/api/history" => history(keep_samples()),
+        "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200),
+        "/api/mcp" => cached("mcp","[]"),
+        "/api/settings" => config(),
+        "/api/resume" => resume(id,"json",50),
+        "/api/report" => report(body,field(body,"agent"),false),
+        "/api/config" => configure(field(body,"key"),field(body,"value")),
+        "/api/reserve" => {
+            let rid=request(field(body,"resource"),"panel","exclusive",5,num(field(body,"ttl")),false)
+            if rid=="" {error_json("Reserva inválida")} else { leases(rid,1) }
+        },
+        "/api/cancel" => change_lease(id,"panel","cancelled"),
+        _ => error_json("Rota desconhecida"),
+    }
+}
+priv fn send(status: str,mime: str,content: str) needs { Win } {
+    Win.send("HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${content.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n\r\n")
+    Win.send(content)
+}
+priv fn handle(html: str,js: str,css: str) -> bool needs { Win } {
+    let req=""
+    while !req.contains("\r\n\r\n") {
+        let part=result(Win.recv())
+        if part=="" || req.len()>16384 {return false}
+        req.push(part)
+    }
+    let split=req.find("\r\n\r\n") ?? 0
+    let head=lower(req[0..split].clone())
+    let first=head.lines()[0].split(" ")
+    let path=at(first,1)
+    let method=at(first,0)
+    let headers=head.lines()
+    if !headers.contains("host: 127.0.0.1:47631") { return false }
+    if method=="get" {
+        match path {
+            "/" => send("200 OK","text/html",html),
+            "/app.js" => send("200 OK","text/javascript",js),
+            "/app.css" => send("200 OK","text/css",css),
+            "/health" => send("200 OK","text/plain","conductor-001"),
+            _ => send("404 Not Found","text/plain",""),
+        }
+        return true
+    }
+    if method!="post" || !headers.contains("x-conductor: 1") || !headers.contains("origin: http://127.0.0.1:47631") || head.contains("transfer-encoding:") { return false }
+    let size=0u64
+    for h in headers { if h.starts_with("content-length: ") { size=num(h[16..h.len()]) } }
+    if size<2 || size>16384 { return false }
+    let body=req[split+4..req.len()].clone()
+    while body.len()<size {
+        let s=result(Win.recv())
+        if s=="" {return false}
+        body.push(s)
+    }
+    if body.len()!=size || sql("SELECT json_valid(?1)",[body.clone()])!="1" { return false }
+    send("200 OK","application/json",api(path,body))
+    true
+}
+priv fn serve() -> u8 needs { Win,std.sys.Host } {
+    let html=std.sys.Fs.read_text("ui/dist/index.html") ?? ""
+    let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
+    let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
+    if html=="" || js=="" || css=="" {output("Execute scripts\\build.ps1");return 2}
+    if Win.listen()==0 {output("Porta 47631 ocupada");return 3}
+    if !start_worker("monitor") || !start_worker("watch") {output("Falha ao iniciar coletores");return 4}
+    output("http://127.0.0.1:47631")
+    while Win.accept()!=0 {
+        if !handle(html,js,css) { send("403 Forbidden","text/plain","") }
+        Win.end()
+    }
+    0
+}

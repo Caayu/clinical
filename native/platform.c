@@ -139,4 +139,5 @@ size_t cd_dir(const char *s,size_t n) {
     FindClose(h);return used;
 }
 #include "metrics.h"
+#include "io.h"
 
