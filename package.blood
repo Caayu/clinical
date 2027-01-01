@@ -1,0 +1,12 @@
+Package {
+    name: "conductor"
+    version: "0.1.0"
+    entry: "conductor.main"
+    ffi: Ffi {
+        symbols: ["cd_*"]
+        windows: Link {
+            c_sources: ["native/platform.c"]
+            libs: ["winsqlite3", "ws2_32", "psapi", "pdh", "shell32"]
+        }
+    }
+}

@@ -1,0 +1,15 @@
+namespace conductor
+
+priv extern service Win {
+    fn probe() -> i32 = "cd_probe"
+}
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, Win } {
+        let a = std.os.args()
+        let c = std.sys.command("git")
+        c.args = ["--version"]
+        let o = std.sys.Process.run(c) catch { std.sys.Nonzero { .. } => { return }, _ => ? }
+        std.sys.Stdio.write_out("${std.json.encode(a)} ${Win.probe()} ${o.stdout.len()}\n")?
+    }
+}
+test "json" { assert std.json.encode("x") == "\"x\"" }
