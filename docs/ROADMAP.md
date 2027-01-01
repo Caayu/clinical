@@ -1,16 +1,15 @@
 # Roadmap
 
-## 0.2 review
+## 0.3 alpha validation
 
-- Review the synthetic gallery at native sizes. Check screen readers and keyboard use with a human reviewer.
-- Exercise side-by-side use and confirm recovery from a disconnected project volume.
-- Check the initial catalog index build on slower disks.
+Review the synthetic gallery, try declarations from a trusted client and verify the workstation's chosen scheduler. Follow the independent 24-hour run through its final integrity check. Keep the supported compiler pinned during validation.
 
-## Proposed for 0.3
+## CLINICAL-004 candidates
 
-1. Add an indexed path search and cursor pagination. Move expensive reads off the synchronous request loop.
-2. Add a durable many-to-many artifact manifest with provenance, version and approval events.
-3. Evaluate opt-in hooks for verified process lifetimes and checkpoints. Preserve provider attribution for reported usage.
-4. Complete English UI strings and add native assistive-technology tests. Explore platform ports as Blood and its standard library mature.
+1. Exercise Claude Code and Codex lifecycle hooks in consenting, disposable client profiles. Add provider-specific adapters for voluntarily reported model and usage data. Preserve unknown values and client scope.
+2. Capture multi-adapter and copy-engine fixtures. Investigate counter gaps on driver reset, detached descendants, sleep and resume. Evaluate a low-frequency benchmark interference signal that preserves quiet-mode guarantees.
+3. Measure high-churn worktrees, long cold-cache searches and rare two-character misses. Add high-volume cursor navigation in the UI, notification overflow recovery and session archive controls.
+4. Consolidate durable artifact associations and stable provenance for a handoff across changing worktrees. Validate assistive technology with human reviewers.
+5. Retest the [Windows WAL case](UPSTREAM-CONTRIBUTIONS.md) before adopting a different SQLite provider. Review a possible reusable Windows telemetry service with the owner before any distribution.
 
-Changes to telemetry collection, publication and automatic agent setup require explicit review.
+Semantic memory, a general approval platform and automatic intervention remain outside this alpha.
