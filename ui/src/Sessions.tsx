@@ -463,6 +463,7 @@ export function SessionDetail({ initial }: { initial: Session }) {
           Identity: s.agent,
           Client: s.client,
           "Declared model": s.model,
+          "Model reported": s.declaredAt?.model ? time(s.declaredAt.model) : undefined,
           Effort: s.effort,
           "Declared state": s.declared,
           Started: time(s.started),
@@ -470,6 +471,7 @@ export function SessionDetail({ initial }: { initial: Session }) {
           Activity: time(s.activity),
           "Declared workspace": s.project,
           "Indexed branch": s.branch,
+          "Index updated": s.branchAt ? time(s.branchAt) : undefined,
           Operation: op ? (
             <button
               className="link"

@@ -35,8 +35,10 @@ priv fn session_state(s:str) -> bool {
     }
 }
 priv fn registry_list(who:str,sid:str,n:u64,offset:u64,detail:bool) -> str needs {Win} {
+    let skip=std.num.clamp<u64>(offset,0,10000000)
     let more=if detail {"""
         ,'task',s.details->>'task','output',s.details->>'output','resource',s.details->>'resource',
+        'declaredAt',json(s.details->'declaredAt'),'branchAt',(SELECT scanned FROM projects WHERE path=s.project),
         'usage',json(s.usage),'usageAt',s.usage_at,'registered',p.registered,
         'events',json((SELECT json_group_array(json_object('at',at,'action',action,'state',state,'milestone',milestone))
           FROM (SELECT * FROM signals WHERE session=s.session ORDER BY seq DESC LIMIT 32)))
@@ -50,12 +52,12 @@ priv fn registry_list(who:str,sid:str,n:u64,offset:u64,detail:bool) -> str needs
           'branch',(SELECT info->>'$.git.branch' FROM projects WHERE path=s.project)
           $more))
         FROM (SELECT * FROM registry_v1 WHERE (?1='' OR owner=?1) AND (?2='' OR session=?2)
-          ORDER BY beat DESC,session LIMIT $n OFFSET $offset) s JOIN providers p ON p.owner=s.owner
+          ORDER BY beat DESC,session LIMIT $n OFFSET $skip) s JOIN providers p ON p.owner=s.owner
     """,[who.clone(),sid.clone()])
 }
 
 priv fn usage_valid(body:str) -> bool needs {Win} {
-    if setting("usage","0")!="1" || field(body,"source")=="" {return false}
+    if setting("usage","0")!="1" || field(body,"source").trim()=="" {return false}
     sql("""
         SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM json_each(?1) WHERE key IN ('input','tokensOut','cached','reasoning','cost'))
         OR EXISTS(SELECT 1 FROM json_each(?1) WHERE key IN ('input','tokensOut','cached','reasoning')
@@ -66,18 +68,33 @@ priv fn usage_valid(body:str) -> bool needs {Win} {
     """,[body.clone()])!="1"
 }
 
+// Keep advertised and accepted fields in sync, including clients that skip schema validation.
+priv fn session_fields(action:str) -> str {
+    match action {
+        "register_agent" => "provider client",
+        "start_session" => "session provider client pid project operation model effort task state milestone next output resource event",
+        "update_activity" => "session state task milestone next output resource model effort event",
+        "report_usage" => "session input tokensOut cached reasoning source cost currency event",
+        "link_operation" => "session project operation event",
+        "disconnect" | "complete_session" | "report_failure" => "session milestone next event",
+        "heartbeat" => "session event",
+        _ => "",
+    }
+}
 priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
     if !valid_id(owner) || body.len()>8192 || body.contains("\\u0000") {return error_json("Invalid identity or payload size")}
     if sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("Invalid JSON")}
+    let allowed_fields=session_fields(action)
     if sql("""
         SELECT 1 WHERE json_type(?1)!='object' OR EXISTS(SELECT key FROM json_each(?1) GROUP BY key
-          HAVING count(*)>1 OR type!='text' OR length(value)>1024 OR key NOT IN
-          ('session','provider','client','project','operation','pid','state','model','effort','milestone','task','next','output','resource','event','input','tokensOut','cached','reasoning','cost','currency','source','limit','budget'))
-    """,[body.clone()])=="1" {return error_json("Expected unique supported string fields")}
+          HAVING count(*)>1 OR type!='text' OR length(value)>1024 OR key='' OR key GLOB '*[^a-zA-Z]*'
+            OR instr(' '||?2||' ',' '||key||' ')=0)
+    """,[body.clone(),"limit budget $allowed_fields"])=="1" {return error_json("Expected unique supported string fields")}
     let sid=field(body,"session")
     let event=field(body,"event")
     let provider=field(body,"provider")
     let client=field(body,"client")
+    if action=="register_agent" && provider.trim()=="" {return error_json("Provider required")}
     if (!valid_id(sid) && action!="register_agent") || (event!="" && !valid_id(event)) || provider.len()>100 || client.len()>100 {
         return error_json("Invalid provider, session or event ID")
     }
@@ -144,8 +161,10 @@ priv fn session_write(action:str,body:str,owner:str) -> str needs {Win} {
           state=CASE WHEN ?9='start_session' AND state!='disconnected' THEN state ELSE coalesce(nullif(?3,''),state) END,
           project=nullif(?4,''),operation=nullif(?5,''),
           details=CASE WHEN ?9 IN ('heartbeat','report_usage') THEN details ELSE
-            json_patch(details,(SELECT json_group_object(key,value) FROM json_each(?8)
-              WHERE key IN ('task','milestone','model','effort','next','output','resource'))) END,
+            json_patch(details,json_set((SELECT json_group_object(key,value) FROM json_each(?8)
+              WHERE key IN ('task','milestone','model','effort','next','output','resource')),
+              '$.declaredAt',json((SELECT json_group_object(key,unixepoch()) FROM json_each(?8)
+              WHERE key IN ('task','milestone','model','effort','next','output','resource','project','operation','state','pid'))))) END,
           usage=CASE WHEN ?9='report_usage' THEN (SELECT json_group_object(key,value) FROM json_each(?8)
               WHERE key IN ('input','tokensOut','cached','reasoning','source','cost','currency')) ELSE usage END,
           usage_at=CASE WHEN ?9='report_usage' THEN unixepoch() ELSE usage_at END

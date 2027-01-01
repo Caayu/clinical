@@ -28,6 +28,8 @@ export type Session = {
   resource?: string;
   usage?: Record<string, string>;
   usageAt?: number;
+  declaredAt?: Record<string,number>;
+  branchAt?: number;
   events?: { at: number; action: string; state: string; milestone?: string }[];
 };
 export type Conflict = {

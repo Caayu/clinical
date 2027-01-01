@@ -50,6 +50,11 @@ try{
  assert.ok((await call('update_activity',event)).duplicate)
  assert.ok((await call('update_activity',{...s,state:'failed'})).error)
  assert.equal((await session()).events.length,2)
+ assert.ok((await session()).declaredAt.model)
+ assert.ok((await session()).declaredAt.milestone)
+ assert.ok((await call('heartbeat',{...s,operation:'other'})).error)
+ assert.ok((await call('update_activity',{...s,provider:'spoof'})).error)
+ assert.ok((await call('register_agent',{})).error)
  assert.ok((await call('report_usage',{...s,source:'provider',input:'42'})).error)
  cli('config','usage','1')
  const usage={...s,source:'provider',input:'42',tokensOut:'13',cached:'12',cost:'0.01',currency:'USD'}

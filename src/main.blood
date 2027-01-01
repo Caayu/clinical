@@ -77,7 +77,11 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
         },
         "conflicts" => output(conflicts(100)),
         "sessions" => output(registry_list("",at(a,1),100,0,true)),
-        "session" => output(session_write(at(a,1),std.sys.Fs.read_text(at(a,2)) ?? "","cli")),
+        "session" => {
+            let reply=session_write(at(a,1),std.sys.Fs.read_text(at(a,2)) ?? "","cli")
+            output(reply)
+            if field(reply,"error")!="" { return 2 }
+        },
         "index-search" => output(build_index()),
         "capabilities" => output(sql("SELECT json_object('fts5',sqlite_compileoption_used('ENABLE_FTS5'),'modules',(SELECT json_group_array(name) FROM pragma_module_list))")),
         "agents" => output(agents()),

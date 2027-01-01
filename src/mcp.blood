@@ -9,16 +9,10 @@ priv fn tool_list(write:bool) -> str needs {Win} {
             "list_agents" => "offset detail",
             "get_agent" => "agent offset detail",
             "get_session" => "session",
-            "register_agent" => "provider client",
-            "start_session" => "session provider client pid project operation model effort task state milestone next output resource event",
-            "update_activity" => "session state task milestone next output resource model effort event",
-            "report_usage" => "session input tokensOut cached reasoning source cost currency event",
-            "link_operation" => "session project operation event",
-            "disconnect" | "complete_session" | "report_failure" => "session milestone next event",
             "reserve" => "resource ttl priority mode",
             "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery objective decisions dependencies evidence approval pid",
             "artifacts" => "term kind",
-            _ => "",
+            _ => session_fields(name),
         }
         let writable=tools.len()>=13
         if writable && !write {break}
