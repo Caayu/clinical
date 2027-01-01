@@ -1,15 +1,33 @@
 namespace conductor
 
-priv extern service Win {
-    fn probe() -> i32 = "cd_probe"
+priv fn at(a: Vec<str>, i: u64, fallback: str = "") -> str {
+    a.get_cloned(i).unwrap_or(fallback.clone())
 }
-pub fn main() fails { std.sys.IoError } {
+priv fn num(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
+priv fn lower(s: str) -> str { std.text.ascii_lower_str(s) }
+priv fn json(s: str) -> str { std.json.encode(s) }
+priv fn field(s: str,k: str) -> str {
+    let c = try std.json.Cursor.new(s).field(k)
+    if c is .Ok(v) { return v.as_str() ?? "" }
+    ""
+}
+priv fn output(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$s\n") ?? ()
+}
+priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
+    let cmd = at(a,0)
+    match cmd {
+        "roots" => output(roots()),
+        "status" => output(sql("SELECT json_object('version','0.1.0','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
+        _ => output("Conductor 0.1.0 | status · roots"),
+    }
+    0
+}
+pub fn main() -> u8 {
     provide { std.sys.Host, Win } {
-        let a = std.os.args()
-        let c = std.sys.command("git")
-        c.args = ["--version"]
-        let o = std.sys.Process.run(c) catch { std.sys.Nonzero { .. } => { return }, _ => ? }
-        std.sys.Stdio.write_out("${std.json.encode(a)} ${Win.probe()} ${o.stdout.len()}\n")?
+        init()
+        defer Win.close()
+        dispatch(std.os.args())
     }
 }
-test "json" { assert std.json.encode("x") == "\"x\"" }
+test "argumentos" { assert at(["a"],1,"b") == "b" }

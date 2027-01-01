@@ -1,0 +1,68 @@
+namespace conductor
+
+priv extern service Win {
+    fn open() = "cd_open"
+    fn close() = "cd_close"
+    fn sql(query: [u8], args: [u8]) -> u64 = "cd_sql"
+    fn copy(mut buffer: [u8]) = "cd_copy"
+    fn pid() -> u32 = "cd_pid"
+    fn birth(pid: u32) -> u64 = "cd_birth"
+}
+
+priv fn result(n: u64) -> str needs { Win } {
+    if n == 0 { return "" }
+    let buffer = Vec.filled<u8>(n, 0)
+    Win.copy(mut buffer)
+    std.text.from_utf8(buffer) ?? ""
+}
+
+priv fn sql(statement: str, args: Vec<str> = []) -> str needs { Win } {
+    let bytes = std.bytes.Bytes.new()
+    for arg in args {
+        bytes.push_str(arg.replace("\0", ""))
+        bytes.push_byte(0)
+    }
+    result(Win.sql(statement, bytes.view_of()))
+}
+
+priv fn exec(statement: str, args: Vec<str> = []) needs { Win } {
+    let _ = sql(statement, args)
+}
+
+priv fn init() needs { Win, std.sys.Env } {
+    Win.open()
+    exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF")
+    let v = sql("PRAGMA user_version")
+    if v == "0" {
+        exec("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
+            CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS projects(path TEXT PRIMARY KEY COLLATE NOCASE,root TEXT,name TEXT,changed INTEGER,scanned INTEGER,info TEXT);
+            CREATE TABLE IF NOT EXISTS artifacts(path TEXT PRIMARY KEY COLLATE NOCASE,project TEXT,kind TEXT,changed INTEGER);
+            CREATE INDEX IF NOT EXISTS art_time ON artifacts(changed DESC);
+            CREATE TABLE IF NOT EXISTS operations(id TEXT PRIMARY KEY,project TEXT,owner TEXT,started INTEGER,updated INTEGER,state TEXT,priority INTEGER,origin TEXT,initial TEXT);
+            CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,op TEXT,agent TEXT,at INTEGER,state TEXT,details TEXT,git TEXT);
+            CREATE INDEX IF NOT EXISTS op_history ON events(op,id DESC);
+            CREATE TABLE IF NOT EXISTS leases(id INTEGER PRIMARY KEY AUTOINCREMENT,resource TEXT,owner TEXT,mode TEXT,priority INTEGER,created INTEGER,started INTEGER,expires INTEGER,ttl INTEGER,pid INTEGER,birth TEXT,state TEXT,reason TEXT,ended INTEGER,code INTEGER);
+            CREATE TABLE IF NOT EXISTS samples(at INTEGER PRIMARY KEY,metrics TEXT);
+            CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY,value TEXT);
+            INSERT OR IGNORE INTO roots VALUES(?1);
+            PRAGMA user_version=1;
+            COMMIT;
+        """, [default_root()])
+    }
+}
+priv fn default_root() -> str needs { std.sys.Env } {
+    std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects")
+}
+priv fn setting(key: str, fallback: str) -> str needs { Win } {
+    sql("SELECT coalesce((SELECT value FROM settings WHERE key=?1),?2)", [key.clone(),fallback.clone()])
+}
+priv fn cached(key: str, fallback: str) -> str needs { Win } {
+    sql("SELECT coalesce((SELECT value FROM cache WHERE key=?1),?2)", [key.clone(),fallback.clone()])
+}
+priv fn cache(key: str, value: str) needs { Win } {
+    exec("INSERT OR REPLACE INTO cache VALUES(?1,?2)",[key.clone(),value.clone()])
+}
+priv fn roots() -> str needs { Win } { sql("SELECT json_group_array(path) FROM roots") }
