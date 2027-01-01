@@ -25,7 +25,7 @@ b{color:#d71935}em,#status{color:#914800}figcaption{background:white;color:#444d
 button[aria-pressed=true]{background:#fff0f2;color:#a50e25;border-color:#d71935}
 :focus-visible{outline:2px solid #a50e25}
 </style>
-<header><strong><b>///</b> CLINICAL</strong> <span>0.2.0-rc.1 · Visual review</span><em>Synthetic data</em>
+<header><strong><b>///</b> CLINICAL</strong> <span>0.3.0-alpha.1 · Visual review</span><em>Synthetic data</em>
 <a href="demo.html" class="end" target="_blank" rel="noopener">Offline demo ↗</a>
 <a href="../docs/media/tour.webm" target="_blank" rel="noopener">Motion tour</a><span id="count"></span><button id="download">Export JSON</button></header>
 <nav>
@@ -43,10 +43,15 @@ button[aria-pressed=true]{background:#fff0f2;color:#a50e25;border-color:#d71935}
 <script>
 const names=['Vitals','Agents','Projects','Operations','Worktrees','Resources','Queue','Artifacts','MCP','Settings']
 const extras={logoA:'A · Wave C',logoB:'B · Caliper',logoC:'C · Circulation',logoD:'D · Wordmark',logoE:'E · Aperture',banner:'README banner',cli:'Command line',motion:'Motion and telemetry',pulse:'Telemetry reading',drawer:'Operation inspector',events:'Events and checkpoints',board:'Kanban',tree:'Relationships',palette:'Command palette',compare:'Slider A/B',pair:'Side-by-side images',editor:'New operation',empty:'Empty workspace',error:'Connection error',brand:'Logo and icon',social:'Social preview',readme:'Rendered README'}
+for(const shift of ['day','night']){
+ const names={vitals:'Active agents',registry:'Agent registry',inspection:'Session details',events:'Session history',tree:'Process tree',timeline:'Session timeline',conflicts:'Conflict evidence',gpu:'GPU attribution',search:'Indexed search'}
+ for(const [id,title] of Object.entries(names))extras[shift+'-'+id]=title+' · '+(shift==='day'?'Day':'Night')+' Shift'
+}
+extras.performance='Search performance'
 const choices=['Pending','Approve','Request changes','Reject']
 const el=id=>document.getElementById(id)
 const piece=el('piece'),res=el('resolution'),mode=el('mode'),area=document.querySelector('main')
-const key='clinical.review.0.2.0-rc.1'
+const key='clinical.review.0.3.0-alpha.1'
 const variant=el('variant')
 const ratings={}
 for(const [index,name] of names.entries()){
@@ -84,7 +89,7 @@ function render(){
   const f=document.createElement('figure'),label=document.createElement('figcaption'),image=new Image()
   image.alt=record().name
   image.src='shots/'+(extra?'x-'+x:res.value+'-'+v+'-'+x)+'.png'
-  image.onload=()=>label.textContent=(v==='a'?'Before · 0.1.0':v==='n'?'Night Shift':v==='b'?'Day Shift':'Clinical · 0.2.0-rc.1')+'   /   '+image.naturalWidth+' × '+image.naturalHeight
+  image.onload=()=>label.textContent=(v==='a'?'Before · 0.2.0-rc.1':v==='n'?'Night Shift':v==='b'?'Day Shift':'Clinical · 0.3.0-alpha.1')+'   /   '+image.naturalWidth+' × '+image.naturalHeight
   image.onerror=()=>label.textContent='Missing screenshot. Run scripts/review.ps1.'
   image.onclick=()=>el('zoom').click()
   f.append(label,image);area.append(f)
@@ -103,7 +108,7 @@ document.onkeydown=e=>{if(!['TEXTAREA','SELECT'].includes(e.target.tagName)&&['A
 el('download').onclick=()=>{
  const link=document.createElement('a')
  link.download='clinical-review.json'
- link.href=URL.createObjectURL(new Blob([JSON.stringify({version:'0.2.0-rc.1',ratings},null,2)],{type:'application/json'}))
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({version:'0.3.0-alpha.1',ratings},null,2)],{type:'application/json'}))
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 render()

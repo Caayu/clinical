@@ -54,9 +54,26 @@ try{
  const help=execFileSync('./clinical.exe',['--help'],{encoding:'utf8'})
  await draw(shots+'x-cli',1366,768,'<pre style="font:24px/2 Kinky;padding:68px;white-space:pre-wrap"><span style="color:#ff5265">&gt; clinical --help</span>\n'+help.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre>')
  fs.copyFileSync(media+'banner.png',shots+'x-banner.png')
- for(const [a,b] of [['1366-n-0','night'],['1366-a-0','before'],['1366-b-0','mission'],['1920-b-0','wide'],['1366-b-7','artifacts'],['x-drawer','inspector']])fs.copyFileSync(shots+a+'.png',media+b+'.png')
+ for(const [a,b] of [['x-day-registry','registry'],['x-night-tree','processes'],['1366-n-0','night'],['1366-a-0','before'],['1366-b-0','mission'],['1920-b-0','wide'],['1366-b-7','artifacts'],['x-drawer','inspector']])fs.copyFileSync(shots+a+'.png',media+b+'.png')
  fs.copyFileSync(media+'social.png',shots+'x-social.png')
- const readme=marked.parse(fs.readFileSync('README.md','utf8')).replace(/src="(?:\.\/)?docs\/media\/([a-z]+\.png)"/g,(_,file)=>'src="data:image/png;base64,'+fs.readFileSync(media+file).toString('base64')+'"')
+ // Only synthetic observations documented in SEARCH.md belong on the public comparison.
+ const results=[['10,000',7.99,'99 ms','1.4'],['100,000',6.80,'755 ms','14.2'],['460,000',6.43,'5.43 s','64.2'],['1,000,000',7.80,'17.53 s','137.8']]
+ const rows=results.map(([size,ms,build,cost])=>'<section><b>'+size+'</b><div class="track"><div style="width:'+ms*10+'%"></div></div><b>'+ms.toFixed(2)+'</b><span>'+build+'</span><span>+'+cost+'</span></section>').join('')
+ await draw(shots+'x-performance',1600,900,`<style>
+ main{padding:72px 82px;background:#fff;color:#17191d;min-height:100vh}
+ header,.legend,footer{color:#555d67;font-size:20px;letter-spacing:.6px}
+ h1{font-size:54px;letter-spacing:-2px;margin:28px 0}
+ .legend,section{display:grid;grid-template-columns:240px 1fr 154px 160px 190px;align-items:center;gap:28px;border-bottom:1px solid #dce0e4;height:87px;text-align:right}
+ section>:first-child,.legend>:first-child{text-align:left}
+ .track{height:16px;background:#eff1f4}.track>div{height:100%;background:#d71935}
+ footer{margin-top:36px;line-height:1.7}
+ </style><main><header>CLINICAL &nbsp; / &nbsp; 003 &nbsp; + &nbsp; SYNTHETIC INVENTORY &nbsp; / &nbsp; WINDOWS X64</header>
+ <h1>Rare path lookup</h1>
+ <div class="legend"><span>Paths</span><span>Warm request · 0–10 ms</span><span>P95 (ms)</span><span>Build</span><span>DB (MiB)</span></div>
+ ${rows}<footer>460K · 0.2 baseline 292.20 ms (one warm request) → 0.3 alpha 6.43 ms (P95 of 31)<br>
+ Same literal and hardware. Separate runs. Index size includes secondary indexes.<br>
+ Source &nbsp; / &nbsp; tests/search.mjs &nbsp; · &nbsp; docs/SEARCH.md</footer></main>`)
+ const readme=marked.parse(fs.readFileSync('README.md','utf8')).replace(/<img src="https:[^>]*alt="([^"]+)"[^>]*>/g,'<span>$1</span>').replace(/src="(?:\.\/)?docs\/media\/([a-z]+\.png)"/g,(_,file)=>'src="data:image/png;base64,'+fs.readFileSync(media+file).toString('base64')+'"')
  await page.setViewportSize({width:1250,height:940})
  await page.setContent('<style>body{background:#0d1117;color:#e6edf3;margin:0 auto;width:970px;font:16px/1.6 Segoe UI,Arial;padding:30px}img{max-width:100%}a{color:#70baff}h1,h2{border-bottom:1px solid #333;padding:6px 0}pre{background:#151b23;padding:14px;white-space:pre-wrap}code{font-family:Consolas,monospace}td,th{border:1px solid #343b44;padding:6px}table{border-collapse:collapse}</style>'+readme)
  await page.screenshot({path:shots+'x-readme.png',fullPage:true})

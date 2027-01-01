@@ -12,7 +12,7 @@ try {
  p.on('request',r=>{if(!r.url().startsWith('file:'))errors.push('remote request')})
  await p.goto(pathToFileURL(resolve(dir,'index.html')).href)
  p.setDefaultTimeout(5000)
- assert.equal(await p.locator('#count').textContent(),'82 pending')
+ assert.equal(await p.locator('#count').textContent(),'101 pending')
  const options=await p.locator('#piece option').allTextContents()
  for(const [i,label] of options.entries()){
   await p.locator('#piece').selectOption({label})
@@ -33,9 +33,9 @@ try {
  await p.locator('#download').click()
  const exportFile=await pending
  const {ratings}=JSON.parse(readFileSync(await exportFile.path(),'utf8'))
- assert.equal(ratings.readme.comment,'Synthetic review')
- assert.equal(ratings.readme.state,'Request changes')
- assert.equal(Object.keys(ratings).length,82)
+ assert.equal(ratings.performance.comment,'Synthetic review')
+ assert.equal(ratings.performance.state,'Request changes')
+ assert.equal(Object.keys(ratings).length,101)
  await p.goto(pathToFileURL(resolve(dir,'demo.html')).href)
  await p.locator('.meters strong').first().waitFor()
  await p.getByText('New operation').click()
@@ -46,5 +46,5 @@ try {
  await p.locator('button.lane').first().waitFor()
  assert.equal(await p.getByText('LOCAL-001',{exact:true}).count(),0)
  assert.deepEqual(errors,[])
- console.log('111 local images, 82 pending reviews, isolated export and demo reset OK')
+ console.log('130 local images, 101 pending reviews, isolated export and demo reset OK')
 }finally{await browser.close()}

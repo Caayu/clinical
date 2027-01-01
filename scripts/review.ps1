@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 if (!(Test-Path -LiteralPath 'ui\dist\app.js')) { & '.\scripts\build.ps1' }
 if (!(Test-Path -LiteralPath '.local\legacy\app.js')) {
-    $base='b0713d115d8a0be980c9a7fcfd6f77c129a37e88'
+    $base='6309ef7c91140f654279e5478269db307ea1a820'
     New-Item -ItemType Directory -Force -Path .local\baseline | Out-Null
     git archive $base ui -o .local\baseline.zip
     if ($LASTEXITCODE) { throw 'Fetch the main branch history first.' }
@@ -28,5 +28,7 @@ if ($Video) {
     node scripts/interactions.mjs --video
 } else { node scripts/interactions.mjs }
 if ($LASTEXITCODE) {throw 'Interactions'}
+node tests/sessions.mjs --shots
+if ($LASTEXITCODE) {throw 'Session review'}
 node scripts/brand.mjs
 if ($LASTEXITCODE) {throw 'Brand assets'}
