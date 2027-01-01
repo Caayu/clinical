@@ -43,3 +43,20 @@ Resume accepts compact, normal, detailed, json or markdown. Reports use absolute
 ```
 
 Replace 42 with your returned ID. Wait for active and renew before half the TTL, including while queued. Use cancel to withdraw. Manual TTL is 2–86,400 seconds, priority 0–9 and mode shared or exclusive. The CLI uses one operator identity. The panel releases only its own requests. The run wrapper handles heartbeats and returns the child exit code. Never duplicate its reservation. Only cooperating clients on one database share exclusivity.
+
+## Agent and catalog commands
+
+| Command after clinical | Use |
+|---|---|
+| sessions [session-id] | Return up to 100 sessions and recent signals |
+| session start_session .\examples\session.json | Bind a provider and start a session in the local CLI scope |
+| session update_activity update.json | Apply an allowed [session action](MCP.md) with a JSON file |
+| hook codex studio-1 | Accept one [optional hook](AGENT-INTEGRATION.md) on standard input |
+| conflicts | Return up to 100 evidence-based risks and current conflicts |
+| config timeout 120 | Infer a lost connection after 120 seconds |
+| config usage 0 | Disable voluntary usage capture |
+| config processGpu 1 | Enable per-process Windows GPU readings |
+| capabilities | Report Windows SQLite compile options and registered modules relevant to FTS |
+| index-search | Finish pending path batches and build sort indexes |
+
+Use `session heartbeat`, `session disconnect`, `session report_failure` or `session complete_session` with a file such as `{"session":"studio-check-7"}`. Session commands reject invalid input with exit code 2. The existing `heartbeat 42` remains a lease renewal. The CLI scope supports a single provider binding. Use separate MCP identities to register different providers in one home.

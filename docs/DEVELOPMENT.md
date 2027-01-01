@@ -12,7 +12,9 @@ node tests/gallery.mjs
 .\scripts\package.ps1
 ```
 
-Use an unused port. HTTP integration creates disposable projects and a separate database. The gallery script needs commit b0713d1 from the main branch to build the comparison UI. Pass -Video to record the optional silent tour with Playwright FFmpeg. Verify generated media before staging any file. The synthetic harness aborts requests outside its fixture origin and treats any candidate API request as a failure. The app can also run entirely offline by opening review/demo.html after `node scripts/demo.mjs`.
+Use an unused port. HTTP integration creates disposable projects and a separate database. The gallery script needs commit 6309ef7 from the main branch to build the comparison UI. Pass -Video to record the optional silent tour with Playwright FFmpeg. Verify generated media before staging any file. The synthetic harness aborts requests outside its fixture origin and treats any candidate API request as a failure. The app can also run entirely offline by opening review/demo.html after `node scripts/demo.mjs`.
+
+For a build beside a running checkout, pass `-Isolated` to build.ps1, test.ps1 and package.ps1. This writes the executable and UI under build/alpha. REVIEW.bat prefers that build when present. Rebuild it after changes. The main executable and any active processes keep running. Run standalone executable tests from build/alpha with a relative path to tests. Keep the portable folder separate from the source tree.
 
 ## Where changes belong
 

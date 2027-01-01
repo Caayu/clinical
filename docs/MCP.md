@@ -24,3 +24,17 @@ Read tools use the clinical_ prefix followed by status, projects, agents, operat
 Report an indexed absolute project, operation id and state. Optional fields include objective, milestone, pending, next, blockers, tests, docs, decisions, delivery, dependencies, approval, evidence, session, model, effort and pid. Include facts only. An absent field has no implied value. Use the [skill](../skills/clinical-operation/SKILL.md).
 
 Inventory is passive. It checks selected Codex and Gemini configurations, project .mcp.json files and the selected Claude settings directory, including CLAUDE_CONFIG_DIR and additional profiles. Simple TOML tables and one-line commands are supported. Duplicate names can occur across clients. Configured and found do not prove connectivity.
+
+## Session tools in 0.3
+
+| Capability | Names with the clinical_ prefix | Result |
+|---|---|---|
+| Read | list_agents, get_agent, get_session | A session page, one provider registration with sessions, or a zero-or-one session array |
+| Register | register_agent, start_session | Bind provider to launch identity or start a session in one call |
+| Update | update_activity, link_operation, report_usage | Record state or metadata, associate indexed work, replace optional cumulative usage |
+| Liveness | heartbeat | Supply either session or the existing lease id. Never both |
+| Exit | complete_session, report_failure, disconnect | Two terminal outcomes and a reconnectable disconnect |
+
+The earlier `clinical_agents` tool still lists observed processes. `clinical_resources`, `clinical_conflicts` and `clinical_resume_context` provide the resource, conflict and handoff reads. No duplicate aliases are needed. Write access exposes 27 tools including 13 reads. For session lists and provider lookups send `offset` and `limit` as decimal strings. Add `detail:"1"` for events and field timestamps. `get_session` uses the detailed view. An oversize response returns a tool error. Verify a write by session or operation ID before retrying with an increased budget.
+
+Each session mutation accepts up to 8 KiB of JSON with unique string fields up to 1,024 characters each. Unknown fields and a conflicting owner are rejected. Tool schemas describe the accepted fields. Use the same event ID when retrying an update. See [agent integration](AGENT-INTEGRATION.md), [lifecycle rules](AGENT-REGISTRY.md) and [voluntary totals](TELEMETRY.md).

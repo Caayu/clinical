@@ -15,3 +15,11 @@ We also tested [0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
 | Native delivery | Allowlisted C symbols, Link.c_sources and system libraries build a Windows EXE. WASI and wasm32-unknown-unknown are documented single-thread targets outside this deployment. Test, bench, profile, PGO and sanitizers appear in tooling. Only explicitly recorded tests were run. |
 
 See [Windows bootstrap](https://github.com/anomalyco/blood/blob/v0.0.30/docs/windows-bootstrap.md), [C host](https://github.com/anomalyco/blood/tree/v0.0.30/examples/c-host) and the [upstream ledger](UPSTREAM-CONTRIBUTIONS.md).
+
+## 0.3 validation on January 1, 2027
+
+The release compiler remains Blood 0.0.29 (#1d5852f2, store #0a10e4f8). We independently ran [0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) (#29ac5249, same store) with explicit toolchain paths. The Windows x64 archive had SHA-256 `cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec`. No global toolchain changes were needed.
+
+Alternating check and release builds ran in the order 29, 30, 30, 29. Check times in milliseconds were 906, 1,904, 757 and 1,570. Build times were 3,961, 3,988, 2,652 and 4,182. Both resulting executables were 717,312 bytes and both passed STDIO negotiation, schemas and lifecycle calls through the independent SDK client. These short runs include cache effects and do not establish a compiler speed advantage.
+
+A standalone bsqlite reader required separate package locks for the two toolchains. The dependency hashes matched, while the release refs differed. The [upstream ledger](UPSTREAM-CONTRIBUTIONS.md) records the clean-close WAL reproduction. The retained C boundary owns native handles, PDH, process timestamps, socket readiness, private SQLite read connections and the transient output buffer. Blood constructs the SQL, selects the execution path, checks identity and owns response policies. No general C or C++ replacement was necessary.
