@@ -57,7 +57,7 @@ Startup is from launching the server through rendered vitals and loaded fonts in
 | Thumbnail first / warm P95 | 274.62 / 48.62 ms | 288.02 / 87.82 ms |
 | Post-GC heap across 15 demo visits | 4.07 → 4.29 MiB | 4.10 → 4.32 MiB |
 
-Browser CPU was measured separately. The experience suite used a populated review copy for navigation and fixed synthetic data for rendering. The first Night Shift rerun stopped during the host interruption. Both themes completed after restart. Page navigations reached 211 ms on first load and up to 130 ms on subsequent navigations. The 100 ms interaction goal does not cover every first thumbnail or navigation. Geometry excludes paint. Callback rate does not prove display presentation at 165 Hz. These heap readings do not establish long-term behavior. See the [soak results](STABILITY.md).
+Browser CPU was measured separately. The experience suite used a populated review copy for navigation and fixed synthetic data for rendering. The first Night Shift rerun stopped during the host interruption. Both themes completed after restart. Page navigations reached 211 ms on first load and up to 130 ms on subsequent navigations. The 100 ms interaction goal does not cover every first thumbnail or navigation. Geometry excludes paint. Callback rate does not prove display presentation at 165 Hz. These heap readings do not establish long-term behavior. The [one-hour run](STABILITY.md) had live P95 of 9.21 ms and search P95 of 12.18 ms. The latter exceeded the common-read goal during the stability run.
 
 ## GPU cross-check
 
