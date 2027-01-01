@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv fn valid_id(id: str) -> bool {
     if id.is_empty() || id.len()>100 { return false }
@@ -25,11 +25,11 @@ priv fn documents(path: str) needs { Win,std.sys.Host } {
     let info=sql("SELECT json_object('name',name,'time',cast(changed as text)) FROM projects WHERE path=?1",[path.clone()])
     let n=field(info,"name")
     let t=field(info,"time")
-    if operation_id(n) { observe(n,path,"Pasta",t) }
+    if operation_id(n) { observe(n,path,"Folder",t) }
     let nested=sql("""
         SELECT json_group_array(json_array(substr(path,length(?1)+2),cast(changed as text))) FROM
-        (SELECT path,changed FROM artifacts WHERE project=?1 AND kind IN ('Documento','Relatório')
-         AND (lower(path) LIKE '%\\progresso.md' OR lower(path) LIKE '%\\status.md' OR lower(path) LIKE '%\\resultados.md' OR lower(path) LIKE '%\\pendencias.md')
+        (SELECT path,changed FROM artifacts WHERE project=?1 AND kind IN ('Document','Report','Documento','Relatório')
+         AND (lower(path) LIKE '%\\progress.md' OR lower(path) LIKE '%\\results.md' OR lower(path) LIKE '%\\backlog.md' OR lower(path) LIKE '%\\progresso.md' OR lower(path) LIKE '%\\status.md' OR lower(path) LIKE '%\\resultados.md' OR lower(path) LIKE '%\\pendencias.md')
          ORDER BY changed DESC LIMIT 40)
     """,[path.clone()])
     let docs=std.json.decode<Vec<Vec<str>>>(nested) ?? []
@@ -74,14 +74,14 @@ priv fn snapshot(path: str) -> str needs { Win } {
     sql("SELECT coalesce((SELECT json_set(info->'$.git','$.scanned',scanned) FROM projects WHERE path=?1),'{}')",[path.clone()])
 }
 priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
-    if body.len()>16384 || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("JSON inválido ou grande demais")}
+    if body.len()>16384 || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("Invalid or oversized JSON")}
     let id=field(body,"id")
     let state=field(body,"state")
     let path=clean(field(body,"project"))
-    if !valid_id(id) || !state_ok(state) || !valid_id(actor.replace(" ","_")) || body.len()>16384 { return error_json("ID, estado, agente ou tamanho inválido") }
-    if sql("SELECT 1 FROM json_each(?1) WHERE key!='usage' AND type IN ('array','object') LIMIT 1",[body.clone()])=="1" {return error_json("Campo estruturado inválido")}
+    if !valid_id(id) || !state_ok(state) || !valid_id(actor.replace(" ","_")) || body.len()>16384 { return error_json("Invalid ID, state, agent or size") }
+    if sql("SELECT 1 FROM json_each(?1) WHERE key!='usage' AND type IN ('array','object') LIMIT 1",[body.clone()])=="1" {return error_json("Invalid structured field")}
     let known=sql("SELECT path FROM projects WHERE path=?1",[path.clone()])
-    if known.is_empty() || !allowed(known) { return error_json("Projeto fora do índice") }
+    if known.is_empty() || !allowed(known) { return error_json("Project outside the index") }
     let git=snapshot(known)
     let check=if scoped {" AND owner=?3"} else {""}
     let saved=sql("""
@@ -97,7 +97,7 @@ priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
         SELECT changes();
         COMMIT;
     """,[id.clone(),known.clone(),actor.clone(),state.clone(),field(git,"sha"),body.clone(),git.clone()])
-    if saved!="1" { return error_json("ID pertence a outro projeto ou agente") }
+    if saved!="1" { return error_json("ID belongs to another project or agent") }
     resume(id,"json",1)
 }
 priv fn error_json(msg: str) -> str { "{\"error\":${json(msg)}}" }
@@ -110,11 +110,11 @@ priv fn resume(id: str,format: str,n: u64) -> str needs { Win } {
         FROM (SELECT * FROM events WHERE op=?1 ORDER BY id DESC LIMIT $n)))
         FROM operations LEFT JOIN projects p ON project=p.path WHERE id=?1
     """,[id.clone()])
-    if data=="" { return error_json("Operação ausente") }
+    if data=="" { return error_json("Operation not found") }
     if format=="json" { return data.clone() }
-    let b=sql("SELECT printf('%s · %s [%s]  \n%s · %s  \nMarco: %s  \nPróxima ação: %s',?1->>'id',?1->>'state',?1->>'origin',?1->>'branch',substr(?1->>'sha',1,10),?1->>'$.last.milestone',?1->>'$.last.next')",[data.clone()])
+    let b=sql("SELECT printf('%s · %s [%s]  \n%s · %s  \nMilestone: %s  \nNext action: %s',?1->>'id',?1->>'state',?1->>'origin',?1->>'branch',substr(?1->>'sha',1,10),?1->>'$.last.milestone',?1->>'$.last.next')",[data.clone()])
     if format=="compact" { return b.clone() }
-    let extra=sql("SELECT printf('Projeto: %s  \nAgente: %s  \nPendências: %s  \nTestes: %s  \nBloqueios: %s  \nDocumentos: %s  \nGit observado (Unix %s): %s',?1->>'project',?1->>'agent',?1->>'$.last.pending',?1->>'$.last.tests',?1->>'$.last.blockers',?1->>'$.last.docs',?1->>'scanned',?1->>'files')",[data.clone()])
+    let extra=sql("SELECT printf('Project: %s  \nAgent: %s  \nPending: %s  \nTests: %s  \nBlockers: %s  \nDocuments: %s  \nGit snapshot (Unix %s): %s',?1->>'project',?1->>'agent',?1->>'$.last.pending',?1->>'$.last.tests',?1->>'$.last.blockers',?1->>'$.last.docs',?1->>'scanned',?1->>'files')",[data.clone()])
     let prefix=if format=="markdown" {"## "} else {""}
     let suffix=if format=="detailed" { sql("SELECT ?1->'events'",[data.clone()]) } else {""}
     "$prefix$b  \n$extra\n$suffix"

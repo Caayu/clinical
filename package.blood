@@ -1,7 +1,7 @@
 Package {
-    name: "conductor"
+    name: "clinical"
     version: "0.2.0-rc.1"
-    entry: "conductor.main"
+    entry: "clinical.main"
     ffi: Ffi {
         symbols: ["cd_*"]
         windows: Link {

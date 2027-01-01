@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv fn quiet() -> bool needs { Win } {
     setting("quiet","0")=="1" || sql("SELECT 1 FROM leases WHERE resource='benchmark' AND state='active' AND expires>unixepoch()")=="1"
@@ -56,7 +56,7 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
     }
 }
 priv fn start_worker(role: str) -> bool needs { Win,std.sys.Process } {
-    let command=std.sys.command(".\\conductor.exe")
+    let command=std.sys.command(".\\clinical.exe")
     command.args=[role.clone(),"${Win.pid()}","${Win.birth(Win.pid())}"]
     let opts=std.sys.SpawnOptions {stdin:.Null, stdout:.Null,stderr:.Null,own_group:true,reset_sigpipe:false,detached:true}
     let child: Option<std.sys.IoChild> = try std.sys.spawn_io(command,opts)

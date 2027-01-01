@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 // Additive metadata only. Legacy clients still insert four columns in artifacts.
 priv fn explorer_init() needs { Win } {
@@ -29,8 +29,19 @@ priv fn reconcile(path: str, action: str) -> str needs { Win } {
             exec("INSERT OR REPLACE INTO availability VALUES(?1,?2,unixepoch())",[item.clone(),state.clone()])
         }
     }
-    if checked==0 && path!="" {return error_json("Projeto desconhecido")}
+    if checked==0 && path!="" {return error_json("Unknown project")}
     "{\"checked\":$checked,\"missing\":$missing}"
+}
+
+// Persisted identifiers in v1 are part of the on-disk contract.
+priv fn legacy_kind(kind:str) -> str {
+    match kind {
+        "Document" => "Documento", "Image" => "Imagem", "Report" => "Relatório",
+        "Executable" => "Executável", "Gallery" => "Galeria", "Video" => "Vídeo",
+        "Documento" => "Document", "Imagem" => "Image", "Relatório" => "Report",
+        "Executável" => "Executable", "Galeria" => "Gallery", "Vídeo" => "Video",
+        _ => kind.clone(),
+    }
 }
 
 priv fn catalog(body:str) -> str needs {Win} {
@@ -49,12 +60,12 @@ priv fn catalog(body:str) -> str needs {Win} {
     let op=field(body,"op")
     let where_sql="1"
     if project!="" {where_sql.push(" AND a.project=?1")}
-    if kind!="" {where_sql.push(" AND a.kind=?2")}
+    if kind!="" {where_sql.push(" AND a.kind IN (?2,?5)")}
     if term!="" {where_sql.push(" AND instr(lower(a.path),lower(?3))>0")}
     if op!="" {where_sql.push(" AND a.project=(SELECT project FROM operations WHERE id=?4)")}
     // Materialize only the selected rowids. Large offsets can stay on the time index.
     let sort=field(body,"order")
-    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone()]
+    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone(),legacy_kind(kind)]
     if sort=="kind" || kind!="" {
         exec("CREATE INDEX IF NOT EXISTS art_type ON artifacts(kind,changed DESC)")
     }
@@ -71,7 +82,7 @@ priv fn catalog(body:str) -> str needs {Win} {
     }
     sql("""
         WITH page AS MATERIALIZED ($window)
-        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',a.kind,'changed',a.changed,'bytes',s.bytes))
+        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',CASE a.kind WHEN 'Documento' THEN 'Document' WHEN 'Imagem' THEN 'Image' WHEN 'Relatório' THEN 'Report' WHEN 'Executável' THEN 'Executable' WHEN 'Galeria' THEN 'Gallery' WHEN 'Vídeo' THEN 'Video' ELSE a.kind END,'changed',a.changed,'bytes',s.bytes))
         FROM page CROSS JOIN artifacts a ON a.rowid=page.rid
         LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
     """,args)

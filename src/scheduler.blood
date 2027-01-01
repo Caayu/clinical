@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 // All calls to advance are inside the same BEGIN IMMEDIATE as the mutation.
 priv fn advance() needs { Win } {
@@ -8,10 +8,10 @@ priv fn advance() needs { Win } {
         let pid=num(row[1]).to_u32()
         if "${Win.birth(pid)}"!=row[2] {
             if row[3]!="" && "${Win.birth(num(row[3]).to_u32())}"==row[4] {
-                exec("UPDATE leases SET reason='Filho ainda em execução' WHERE id=?1",[row[0].clone()])
+                exec("UPDATE leases SET reason='Child still running' WHERE id=?1",[row[0].clone()])
                 continue
             }
-            exec("UPDATE leases SET state='abandoned',ended=unixepoch(),reason='Processo encerrado' WHERE id=?1",[row[0].clone()])
+            exec("UPDATE leases SET state='abandoned',ended=unixepoch(),reason='Process exited' WHERE id=?1",[row[0].clone()])
         }
     }
     let external=setting("external","warn")
@@ -25,13 +25,13 @@ priv fn advance() needs { Win } {
                 (a.resource IN ('cpu','compile') AND q.resource IN ('cpu','compile'))) AND
                 (a.mode='exclusive' OR q.mode='exclusive') AND
                 (a.state='active' OR (a.state='queued' AND (a.priority>q.priority OR (a.priority=q.priority AND a.id<q.id)))))
-                THEN 'Reserva incompatível'
+                THEN 'Incompatible lease'
             WHEN ?2='block' AND q.resource IN ('benchmark','godot','blender','render','gpu') AND
                 (SELECT max(at) FROM samples)>unixepoch()-60 AND EXISTS(
                     SELECT 1 FROM json_each((SELECT value FROM cache WHERE key='processes'))
                     WHERE (lower(value->>'name') LIKE 'godot%.exe' AND q.resource IN ('benchmark','godot','gpu'))
                     OR (lower(value->>'name')='blender.exe' AND q.resource IN ('benchmark','blender','render','gpu')))
-                THEN 'Processo externo observado'
+                THEN 'External process observed'
             ELSE '' END WHERE id=?1;
             UPDATE leases SET state='active',started=unixepoch(),expires=unixepoch()+ttl WHERE id=?1 AND reason='';
         """,[id.clone(),external.clone()])
@@ -75,7 +75,7 @@ priv fn change_lease(id: str,owner: str,action: str,code: u64=0) -> str needs { 
     """,[id.clone(),owner.clone(),action.clone(),"$code"])
     advance()
     exec("COMMIT")
-    if ok!="1" { return error_json("Reserva expirada, inexistente ou de outro cliente") }
+    if ok!="1" { return error_json("Lease expired, missing or owned by another client") }
     leases(id,1)
 }
 priv fn execute(program: str,args: Vec<str>,id: str,owner: str) -> u8 needs { Win,std.sys.Host } {
@@ -101,7 +101,7 @@ priv fn execute(program: str,args: Vec<str>,id: str,owner: str) -> u8 needs { Wi
 priv fn run_exclusive(a: Vec<str>) -> u8 needs { Win,std.sys.Host } {
     if at(a,1)!="--exclusive" || at(a,3)!="--" || a.len()<5 { return 2 }
     if sql("SELECT 1 FROM json_each((SELECT value FROM cache WHERE key='processes')) WHERE (lower(value->>'name') LIKE 'godot%.exe' OR lower(value->>'name')='blender.exe') AND (SELECT max(at) FROM samples)>unixepoch()-60 LIMIT 1")=="1" {
-        std.sys.Stdio.eprintln("Conductor: Godot ou Blender observado. Há risco de interferência externa.")
+        std.sys.Stdio.eprintln("Clinical detected Godot or Blender. External interference is possible.")
     }
     let owner="run-${Win.pid()}"
     let id=request(a[2],owner,"exclusive",5,30,true)

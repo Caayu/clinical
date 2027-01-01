@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 @derive(std.Json)
 priv struct Endpoint {
@@ -19,7 +19,7 @@ priv fn diagnose(mut endpoints: Vec<Endpoint>,name:str,client:str,scope:str,comm
     endpoints.push(Endpoint {
         name:name.clone(),scope:scope.clone(),client:client.clone(),
         command:if safe {exe.clone()} else {""},transport:if remote {"HTTP / SSE"} else {"stdio"},
-        status:if remote || !safe {"Configurado"} else if found {"Encontrado"} else {"Ausente"}
+        status:if remote || !safe {"Configured"} else if found {"Found"} else {"Missing"}
     })
 }
 priv fn read_config(mut endpoints: Vec<Endpoint>,base:str,scope:str,client:str,file:str) needs {Win,std.sys.Host} {
@@ -53,10 +53,10 @@ priv fn read_config(mut endpoints: Vec<Endpoint>,base:str,scope:str,client:str,f
 priv fn inspect_mcp() needs {Win,std.sys.Host} {
     let endpoints: Vec<Endpoint>=[]
     let user=std.os.env("USERPROFILE") ?? ""
-    read_config(mut endpoints,user,"Usuário","Codex",".codex\\config.toml")
-    read_config(mut endpoints,user,"Usuário","Gemini",".gemini\\settings.json")
+    read_config(mut endpoints,user,"User","Codex",".codex\\config.toml")
+    read_config(mut endpoints,user,"User","Gemini",".gemini\\settings.json")
     let claude=std.os.env("CLAUDE_CONFIG_DIR") ?? "$user\\.claude"
-    read_config(mut endpoints,claude,"Perfil","Claude Code","settings.json")
+    read_config(mut endpoints,claude,"Profile","Claude Code","settings.json")
     for label in std.json.decode<Vec<str>>(sql("SELECT json_group_array(key) FROM settings WHERE key LIKE 'profile.%'")) ?? [] {
         read_config(mut endpoints,setting(label,""),label,"Claude Code","settings.json")
     }

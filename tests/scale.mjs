@@ -6,26 +6,26 @@ import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {performance} from 'node:perf_hooks'
-const root=mkdtempSync(join(tmpdir(),'Conductor-escala-'))
-const env={...process.env,CONDUCTOR_HOME:root,CONDUCTOR_ROOT:root,CONDUCTOR_PORT:process.env.CONDUCTOR_PORT||'47637',USERPROFILE:root}
-const exe=resolve('conductor.exe')
+const root=mkdtempSync(join(tmpdir(),'Clinical-escala-'))
+const env={...process.env,CLINICAL_HOME:root,CLINICAL_ROOT:root,CLINICAL_PORT:process.env.CLINICAL_PORT||'47637',USERPROFILE:root}
+const exe=resolve('clinical.exe')
 execFileSync(exe,['status'],{env})
-const db=new DatabaseSync(join(root,'conductor.sqlite'))
+const db=new DatabaseSync(join(root,'clinical.sqlite'))
 db.exec(`BEGIN;
  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<460000)
- INSERT INTO artifacts SELECT 'X:\\scene\\render-'||i||'.png', 'studio-'||(i%153), CASE WHEN i%4 THEN 'Imagem' ELSE 'Relatório' END, 1700000000+(i/4) FROM n;
+ INSERT INTO artifacts SELECT 'X:\\scene\\render-'||i||'.png', 'studio-'||(i%153), CASE WHEN i%4 THEN 'Image' ELSE 'Report' END, 1700000000+(i/4) FROM n;
  INSERT INTO file_sizes SELECT path, 4000+rowid, changed FROM artifacts;
  COMMIT;`)
 db.close()
 const server=spawn(exe,['serve','--companion'],{env,windowsHide:true,stdio:'pipe'})
-const base='http://127.0.0.1:'+env.CONDUCTOR_PORT
+const base='http://127.0.0.1:'+env.CLINICAL_PORT
 try{
  assert.ok(String((await once(server.stdout,'data'))[0]).includes(base))
- for(const [options,n] of [[{},40],[{order:'size'},21],[{order:'kind'},21],[{project:'studio-1',kind:'Imagem'},21],[{term:'render-1.png'},2],[{offset:'459950'},2]]){
+ for(const [options,n] of [[{},40],[{order:'size'},21],[{order:'kind'},21],[{project:'studio-1',kind:'Image'},21],[{term:'render-1.png'},2],[{offset:'459950'},2]]){
   const times=[]
   for(let i=0;i<n;i++){
    const t=performance.now()
-   const r=await fetch(base+'/api/catalog',{method:'POST',headers:{Origin:base,'X-Conductor':'1'},body:JSON.stringify({...options,limit:'50000'})})
+   const r=await fetch(base+'/api/catalog',{method:'POST',headers:{Origin:base,'X-Clinical':'1'},body:JSON.stringify({...options,limit:'50000'})})
    const rows=await r.json()
    times.push(performance.now()-t)
    assert.equal(rows.length,options.term?1:options.offset?50:96)

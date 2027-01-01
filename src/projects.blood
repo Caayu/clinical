@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv fn clean(p: str) -> str { p.replace("/","\\") }
 priv fn allowed(p: str) -> bool needs { Win } {
@@ -38,14 +38,14 @@ priv fn marker(n: str) -> bool {
     }
 }
 priv fn artifact(n: str) -> str {
-    if n.ends_with(".html") { return "Galeria" }
+    if n.ends_with(".html") { return "Gallery" }
     if n.ends_with(".blend") { return "Blender" }
-    if n.ends_with(".mp4") || n.ends_with(".webm") || n.ends_with(".mov") { return "Vídeo" }
-    if n.ends_with(".exe") || n=="jogar.bat" || n=="avaliar.bat" { return "Executável" }
-    if n.ends_with(".png") || n.ends_with(".jpg") || n.ends_with(".webp") { return "Imagem" }
-    if ((n.contains("bench") || n.contains("test") || n.contains("resultad") || n.contains("report")) &&
-        (n.ends_with(".json") || n.ends_with(".md") || n.ends_with(".txt") || n.ends_with(".csv") || n.ends_with(".xml"))) || n.ends_with(".pdf") { return "Relatório" }
-    if n=="readme.md" || n=="progresso.md" || n=="status.md" || n=="pendencias.md" { return "Documento" }
+    if n.ends_with(".mp4") || n.ends_with(".webm") || n.ends_with(".mov") { return "Video" }
+    if n.ends_with(".exe") || n=="jogar.bat" || n=="review.bat" || n=="avaliar.bat" { return "Executable" }
+    if n.ends_with(".png") || n.ends_with(".jpg") || n.ends_with(".webp") { return "Image" }
+    if ((n.contains("bench") || n.contains("test") || n.contains("result") || n.contains("report")) &&
+        (n.ends_with(".json") || n.ends_with(".md") || n.ends_with(".txt") || n.ends_with(".csv") || n.ends_with(".xml"))) || n.ends_with(".pdf") { return "Report" }
+    if n=="readme.md" || n=="progress.md" || n=="backlog.md" || n=="progresso.md" || n=="status.md" || n=="pendencias.md" { return "Document" }
     ""
 }
 priv fn language(n: str) -> str {
@@ -101,7 +101,7 @@ priv fn index_project(root: str,path: str,name: str) needs { Win,std.sys.Host } 
                 }
             }
             let kind=artifact(n)
-            if kind=="Imagem" { images+=1; if images>3500 { continue } }
+            if kind=="Image" { images+=1; if images>3500 { continue } }
             if !kind.is_empty() && arts.len()<5000 { arts.push([full.clone(),kind.clone(),row[3].clone(),row[2].clone()]) }
         }
         if info.files>250000 { info.partial=true; break }

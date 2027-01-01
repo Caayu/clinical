@@ -1,11 +1,11 @@
-namespace conductor
+namespace clinical
 
 priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
     sql("""
         SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed))
-        FROM (SELECT * FROM artifacts WHERE (?1='' OR instr(lower(path),lower(?1))>0) AND (?2='' OR kind=?2)
+        FROM (SELECT * FROM artifacts WHERE (?1='' OR instr(lower(path),lower(?1))>0) AND (?2='' OR kind IN (?2,?3))
         ORDER BY changed DESC LIMIT $limit)
-    """,[term.clone(),kind.clone()])
+    """,[term.clone(),kind.clone(),legacy_kind(kind)])
 }
 priv fn config() -> str needs { Win } {
     sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5) FROM roots",
@@ -20,18 +20,19 @@ priv fn configure(key: str,value: str) -> str needs { Win } {
         "exclude" => value.len()<500,
         _ => false,
     }
-    if !ok {return error_json("Opção inválida")}
+    if !ok {return error_json("Invalid setting")}
     exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
     config()
 }
-priv fn dashboard() -> str needs { Win } {
+priv fn dashboard() -> str needs { Win,std.sys.Env } {
     let h=history(120)
     let q=leases("",50)
     let procs=cached("processes","[]")
     let mode=quiet()
     let pool=resource_summary()
+    let review=std.os.env("CLINICAL_REVIEW") ?? ""
     let idx=json(cached("index","idle"))
-    "{\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx,\"pool\":$pool}"
+    "{\"review\":${json(review)},\"history\":$h,\"processes\":$procs,\"queue\":$q,\"quiet\":$mode,\"index\":$idx,\"pool\":$pool}"
 }
 priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
@@ -52,7 +53,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
         "/api/config" => configure(field(body,"key"),field(body,"value")),
         "/api/reserve" => {
             let rid=request(field(body,"resource"),"panel","exclusive",5,num(field(body,"ttl")),false)
-            if rid=="" {error_json("Reserva inválida")} else { leases(rid,1) }
+            if rid=="" {error_json("Invalid lease")} else { leases(rid,1) }
         },
         "/api/cancel" => change_lease(id,"panel",if sql("SELECT state FROM leases WHERE id=?1",[id.clone()])=="active" {"released"} else {"cancelled"}),
         _ => error_json("Rota desconhecida"),
@@ -82,13 +83,13 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.svg" => send("200 OK","image/svg+xml",std.sys.Fs.read_text("ui/dist/app.svg") ?? ""),
             "/app.css" => send("200 OK","text/css",css),
-            "/candidate" => send("200 OK","text/plain","conductor-002"),
+            "/candidate" => send("200 OK","text/plain","clinical-002"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }
         return true
     }
-    if method!="post" || !headers.contains("x-conductor: 1") || !headers.contains("origin: http://127.0.0.1:${port()}") || head.contains("transfer-encoding:") { return false }
+    if method!="post" || (!headers.contains("x-clinical: 1") && !headers.contains("x-conductor: 1")) || !headers.contains("origin: http://127.0.0.1:${port()}") || head.contains("transfer-encoding:") { return false }
     let size=0u64
     for h in headers { if h.starts_with("content-length: ") { size=num(h[16..h.len()]) } }
     if size<2 || size>16384 { return false }
@@ -103,7 +104,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
     true
 }
 priv fn port() -> u16 needs {std.sys.Env} {
-    let n=num(std.os.env("CONDUCTOR_PORT") ?? "")
+    let n=num(std.os.env("CLINICAL_PORT") ?? std.os.env("CONDUCTOR_PORT") ?? "")
     if n>=1024 && n<=65535 { n.to_u16() } else {47631}
 }
 priv fn stop_key(listen_port:u16) -> str {
@@ -115,8 +116,8 @@ priv fn serve(companion:bool) -> u8 needs { Win,std.sys.Host } {
     let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
     let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
     if html=="" || js=="" || css=="" {output("Execute scripts\\build.ps1");return 2}
-    if Win.listen(port())==0 {output("Porta ${port()} ocupada");return 3}
-    if !companion && (!start_worker("monitor") || !start_worker("watch")) {output("Falha ao iniciar coletores");return 4}
+    if Win.listen(port())==0 {output("Port ${port()} or database server lock in use");return 3}
+    if !companion && (!start_worker("monitor") || !start_worker("watch")) {output("Failed to start collectors");return 4}
     output("http://127.0.0.1:${port()}")
     cache(stop_key(port()),"0")
     while cached(stop_key(port()),"0")!="1" {

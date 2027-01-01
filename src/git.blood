@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 @derive(std.Json)
 priv struct Revision {
@@ -75,15 +75,15 @@ priv fn revision(path: str) -> Revision needs { Win, std.sys.Host } {
         let link = read_small(marker).trim().replace("/","\\").split("\\.git\\worktrees\\")
         repo = at(link,0).replace("gitdir: ","")
         if link.len()!=2 || !allowed(repo) || Win.kind("$repo\\.git\\worktrees\\${at(link,1)}")!=2 {
-            return Revision { warning: "Vínculo inválido ou fora das raízes" }
+            return Revision { warning: "Invalid link or outside authorized roots" }
         }
     }
     // Do not let a checkout supply a custom clean/process command.
     let local = git(path,["config","--local","--includes","--name-only","--get-regexp","^filter\\."])
-    if !local.is_empty() { return Revision { warning:"Filtro Git local personalizado" } }
+    if !local.is_empty() { return Revision { warning:"Custom local Git filter" } }
     let g = parse_status(git(path,["status","--porcelain=v2","--branch","--show-stash","--ignore-submodules=all","-unormal"]))
     g.repo=repo.clone()
-    if g.branch.is_empty() { g.warning="Git indisponível ou incompleto"; return g }
+    if g.branch.is_empty() { g.warning="Git unavailable or incomplete"; return g }
     g.commits=git(path,["log","-4","--format=%h %ct"]).lines()
     if lower(repo)==lower(path) {
         g.refs=git(path,["for-each-ref","--count=400","--format=%(refname:short) %(objectname:short) %(upstream:short) %(upstream:track)","refs/heads","refs/remotes"]).lines()

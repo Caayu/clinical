@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv extern service Win {
     fn install_dir() -> i32 = "cd_install_dir"
@@ -12,6 +12,8 @@ priv extern service Win {
     fn metrics() -> u64 = "cd_metrics"
     fn dir(path: [u8]) -> u64 = "cd_dir"
     fn kind(path: [u8]) -> i32 = "cd_kind"
+    fn migrate() -> i32 = "cd_migrate"
+    fn uptime() -> u64 = "cd_uptime"
     fn open() = "cd_open"
     fn close() = "cd_close"
     fn sql(query: [u8], args: [u8]) -> u64 = "cd_sql"
@@ -76,7 +78,7 @@ priv fn init() needs { Win, std.sys.Env } {
     exec("COMMIT")
 }
 priv fn default_root() -> str needs { std.sys.Env } {
-    std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects").replace("/","\\")
+    std.os.env("CLINICAL_ROOT") ?? std.os.env("CONDUCTOR_ROOT") ?? std.path.join(std.os.env("USERPROFILE") ?? ".", "projects").replace("/","\\")
 }
 priv fn setting(key: str, fallback: str) -> str needs { Win } {
     sql("SELECT coalesce((SELECT value FROM settings WHERE key=?1),?2)", [key.clone(),fallback.clone()])

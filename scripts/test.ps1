@@ -7,9 +7,9 @@ if ($LASTEXITCODE) { throw "check" }
 blood test
 if ($LASTEXITCODE) { throw "test" }
 if ($Http) {
-    $port = if ($env:CONDUCTOR_PORT) { [int]$env:CONDUCTOR_PORT } else { 47631 }
+    $port = if ($env:CLINICAL_PORT) { [int]$env:CLINICAL_PORT } else { 47631 }
     if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
-        throw 'Porta em uso. Encerre o painel com .\conductor.exe stop antes de testar HTTP.'
+        throw 'Port in use. Choose another port for HTTP tests.'
     }
     $env:TEST_HTTP='1'
 }
