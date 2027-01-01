@@ -28,7 +28,7 @@ git clone https://github.com/Caayu/clinical.git
 cd clinical
 ```
 
-While [PR #2](https://github.com/Caayu/clinical/pull/2) is open, run `git switch feat/conductor-002` to select the review candidate. Then build the app and open the offline demo.
+Build Clinical and open the offline demo from the repository root.
 
 ```powershell
 .\scripts\build.ps1

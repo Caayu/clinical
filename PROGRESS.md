@@ -1,6 +1,6 @@
-# Clinical · CONDUCTOR-002
+# Clinical · 0.2.0-rc.1
 
-The 0.2.0-rc.1 candidate is ready for owner review on feat/conductor-002. The gallery and portable candidate implementation reached 6b7bbc2 after the Vitals milestone in 9eb0673. Use git log -1 for the exact checkout. The repository is now [Caayu/clinical](https://github.com/Caayu/clinical). Continue review in [PR #2](https://github.com/Caayu/clinical/pull/2). Artwork remains under review.
+[PR #2](https://github.com/Caayu/clinical/pull/2) brought the Clinical review candidate to `main` in `e493cd7`. Artwork approval and release are still pending. Use the original operation ID `CONDUCTOR-002` to resume the existing checkpoint.
 
 Open REVIEW.bat to compare three versions at three viewport sizes and use the separate review database. Open review/demo.html for private presentations. The first proposal is provisional. All 82 review decisions start pending. Next, export feedback, select a mark and address any review requests before release.
 
