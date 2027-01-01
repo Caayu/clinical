@@ -1,10 +1,10 @@
-# Interface inventory · 0.1 → 0.2
+# Interface inventory · original UI to Clinical
 
 The Windows baseline was exercised at 1366×768, 1920×1080 and 2560×1440. Thirty local screenshots with real content stay outside version control. Public comparisons replay the same deterministic fixture against both builds.
 
 | Area | Existing contract and interaction | Design target |
 |---|---|---|
-| Overview | CPU/RAM/GPU/VRAM mini charts, agent PIDs, warnings, recent work, reserve and create | Give clocks and scales to charts. Connect alerts and next actions to inspectors. |
+| Vitals | CPU/RAM/GPU/VRAM mini charts, agent PIDs, warnings, recent work, reserve and create | Give clocks and scales to charts. Connect alerts and next actions to inspectors. |
 | Agents | Observed processes, PID, parent, children, start, memory, I/O, reported sessions | Separate identity claims from resource measurements. |
 | Projects | Stack, count, bytes, Git, copy path and jump to artifacts | Group worktrees. Keep missing roots recoverable. |
 | Operations | Filters, list, board, new report, checkpoint, copy JSON, events | Show observed intervals, compact context and evidence. |

@@ -1,10 +1,11 @@
 {
-  "id": "CONDUCTOR-001",
-  "project": "C:\\Projetos\\conductor",
+  "id": "APP-021",
+  "project": "D:\\Studio\\Atlas",
   "state": "running",
   "priority": 5,
-  "milestone": "Integração do painel",
-  "tests": "Verificação local nas três resoluções",
-  "docs": "PROGRESSO.md",
-  "next": "Validar o pacote"
+  "objective": "Verify the rendering pipeline",
+  "milestone": "Built the preview",
+  "tests": "Local viewport checks",
+  "docs": "PROGRESS.md",
+  "next": "Inspect reference frames"
 }

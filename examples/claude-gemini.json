@@ -1,1 +1,1 @@
-{"mcpServers":{"conductor":{"command":"C:\\Tools\\Conductor\\conductor.exe","args":["mcp"]}}}
+{"mcpServers":{"clinical-mcp":{"command":"C:\\Tools\\Clinical\\clinical.exe","args":["mcp"]}}}

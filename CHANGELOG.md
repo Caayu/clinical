@@ -1,9 +1,15 @@
-# Histórico
+# Changelog
 
-## 0.1.0 · 2027-01-01
+## 0.2.0-rc.1 · Owner review
 
-- Primeira versão nativa Windows com painel local, CLI e SQLite.
-- Descoberta por manifestos, observação de mudanças, Git e documentos de progresso.
-- Métricas Windows, operações, checkpoints e fila com recuperação de clientes.
-- Diagnóstico passivo de MCP, ferramentas STDIO e exemplos opcionais por cliente.
-- Pacote portátil e cenários de integração isolados.
+- Renamed the product Clinical. Added US English UI, CLI, documentation and agent instructions.
+- Added Vitals, Day Shift, Night Shift, system appearance, inspectors, keyboard navigation, timeline markers and relationship views.
+- Added bounded artifact queries, thumbnail windows, text and video previews and side-by-side and slider comparisons.
+- Added reversible missing-directory reconciliation, optional report fields, disk activity and uptime.
+- Added read-only legacy snapshot import, duplicate server protection, MCP aliases, an offline demo, a comparison gallery and automated regression checks.
+
+## 0.1.0 · Foundation
+
+- Introduced a native Blood CLI, local dashboard and SQLite data store.
+- Added project discovery, Git inspection, telemetry, operation handoffs, cooperative scheduling, passive MCP discovery and scoped STDIO tools.
+- Added a portable Windows build and disposable integration fixtures.

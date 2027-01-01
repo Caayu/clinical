@@ -1,8 +1,10 @@
-# Decisões de engenharia
+# Engineering decisions
 
-1. **Blood 0.0.29 fixado por ambiente.** O executável usado no jogo local funciona com o Clang existente. Não houve troca da instalação. Novas versões exigem repetir as provas de ABI, concorrência e caminhos Windows.
-2. **WinSQLite via C.** O agendador precisa arbitrar processos independentes. WAL com leitores concorrentes atende essa necessidade. A ponte vincula texto com sqlite3_bind_text e devolve uma coluna, frequentemente JSON gerado na consulta Blood. O compilador liga os fontes C ao EXE.
-3. **Processos separados.** O servidor não precisa aguardar indexação ou PDH. A separação mantém a conexão e o buffer nativo restritos a um fluxo. Os três processos usam o mesmo código e banco.
-4. **HTTP simples.** Winsock fornece bind e transporte. Blood valida a requisição e executa rotas. Bundle estático local e polling limitado evitam dependência de TLS e canais persistentes. SSE e WebSocket continuam opções se o tráfego medido justificar.
-5. **Observação conservadora.** Um executável indica processo. O estado da tarefa é informado pelo agente ou fica desconhecido. Títulos, nomes de pasta e sufixos de operação são sugestões. Uma divergência Git sozinha não constitui conflito.
-6. **Permissões MCP selecionadas ao iniciar.** A lista de ferramentas é menor em leitura. Escrita depende de identidade configurada fora da mensagem. Não há ferramenta que execute comandos.
+1. Retain the official Blood 0.0.29 baseline. Test newer releases separately before changing the build.
+2. Use system SQLite through a small ABI boundary for cooperating Windows writers. See the [upstream ledger](UPSTREAM-CONTRIBUTIONS.md).
+3. Separate HTTP, monitoring and indexing to bound the impact of native I/O. Keep the Win service local to each process.
+4. Use bounded loopback HTTP polling and STDIO. Pause hidden-page polling and lower activity in quiet mode.
+5. Keep process observations distinct from self-reported session state. Require explicit evidence for approvals and billing.
+6. Gate MCP writes behind a launch-time identity. Never expose general program execution.
+7. Use an isolated, verified snapshot for review. Final cutover is an explicit operator decision.
+8. Use American English, Day Shift by default and an offline synthetic workspace for all publication assets.

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Conductor Operation"
-  short_description: "Coordene operações, checkpoints e benchmarks locais"
-  default_prompt: "Use $conductor-operation para retomar a operação solicitada e verificar a fila antes de medir."

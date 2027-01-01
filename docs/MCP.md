@@ -1,27 +1,26 @@
-# Conductor MCP
+# Clinical MCP
 
-O transporte implementa um subconjunto de [STDIO 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio), [negociação](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) e [ferramentas](https://modelcontextprotocol.io/specification/2026-07-28/server/tools). Cada linha é um JSON-RPC UTF-8. Limite de 1 MiB por mensagem. stdout é reservado ao protocolo. server/discover, ping, tools/list e tools/call estão disponíveis. A versão moderna aceita _meta com io.modelcontextprotocol/protocolVersion e produz resultType complete. initialize responde 2025-11-25 para clientes legados. Sem subscriptions, solicitações do servidor, HTTP MCP ou certificação de conformidade.
+The clinical-mcp server uses newline-delimited UTF-8 JSON-RPC over STDIO, up to 1 MiB per message. Standard output is reserved for protocol responses. It implements ping, server/discover, tools/list, tools/call and legacy initialize. Negotiation covers 2025-11-25 and the 2026-07-28 metadata form. No MCP network transport, subscriptions or conformance certification is implied.
 
-## Instalação opcional
+## Setup
 
-Mescle apenas a entrada conductor, preservando os demais servidores. Ajuste o caminho absoluto. Em [Claude Code](https://code.claude.com/docs/en/mcp) use a estrutura de [claude-gemini.json](../examples/claude-gemini.json) em .mcp.json. Em [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) use mcpServers em .gemini/settings.json. Para [Codex](https://developers.openai.com/codex/mcp/) consulte [codex.toml](../examples/codex.toml). O diretório de trabalho do cliente pode ser outro. Nenhuma configuração pessoal foi instalada.
+Merge only the server entry from [JSON](../examples/claude-gemini.json) for Claude Code or Gemini CLI, or [TOML](../examples/codex.toml) for Codex. Use an absolute executable path. The JSON clients use mcpServers in the selected project settings. Preserve other entries. Do not start untrusted servers. An independent project search server can supply context while Clinical coordinates operations.
 
-O padrão `["mcp"]` publica dez consultas. Para habilitar escrita em um cliente de confiança, configure por exemplo `["mcp","--agent","claude-max-1"]`. Use identificadores diferentes por conta. A identidade persistida será mcp-claude-max-1. A operação precisa ter sido criada pela mesma identidade. Operações já inferidas podem ser assumidas localmente pela CLI com o proprietário desejado. A fronteira protege chamadas do cliente em execução, sem autenticar o usuário do Windows.
-
-| Grupo | Ferramentas com prefixo conductor_ |
+| Launch | Capability |
 |---|---|
-| Leitura | status, projects, agents, operations, worktrees, resources, queue, conflicts, artifacts, resume_context |
-| Fila própria | reserve, heartbeat, release |
-| Operações próprias | checkpoint, report_progress, report_result |
+| clinical mcp | Read-only |
+| clinical mcp --agent studio-1 | Read plus writes owned by mcp-studio-1 |
+| clinical mcp --legacy | Advertise the previous conductor_ names |
+| clinical mcp --agent studio-1 --legacy | Legacy names and the same owner scope |
 
-Passe os argumentos como strings. limit padrão 10, máximo 100. budget em bytes do JSON textual padrão 6000, máximo 32000. Respostas grandes retornam erro orientando a reduzir a consulta. Extraia o JSON do primeiro bloco content de tipo text. resource é obrigatório para reserve. ttl máximo MCP de 3600. heartbeat e release recebem id como string. Para relatos, use id, project absoluto, state, milestone e next. As demais chaves estão em tools/list. O mesmo ID pode ter várias sessões do proprietário.
+Use a separate identifier per client. The launcher sets identity. It is not user authentication. The clinical_ and conductor_ prefixes both work on calls. Old clients can keep their previous server and executable path until migration. For an upgraded client change the absolute path to clinical.exe.
+
+Read tools use the clinical_ prefix followed by status, projects, agents, operations, worktrees, resources, queue, conflicts, artifacts or resume_context. Write tools add reserve, heartbeat, release, checkpoint, report_progress and report_result. Use numeric strings for limit, budget, priority, PID and TTL. Defaults are 10 results and 6,000 response bytes, with ceilings of 100 and 32,000. Oversized responses return an error. There is no generic command tool.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"conductor_queue","arguments":{"limit":"5"}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"clinical_queue","arguments":{"limit":"5"}}}
 ```
 
-## RAIN-MCP e privacidade
+Report an indexed absolute project, operation id and state. Optional fields include objective, milestone, pending, next, blockers, tests, docs, decisions, delivery, dependencies, approval, evidence, session, model, effort and pid. Include facts only. An absent field has no implied value. Use the [skill](../skills/clinical-operation/SKILL.md).
 
-Mantenha rain-mcp cadastrado em paralelo. Use suas ferramentas de busca de contexto para localizar documentos do RAIN e as do Conductor para coordenar operação, checkpoint e benchmark. O comando diagnose consulta configurações de usuário e projeto de Codex e Gemini e arquivos .mcp.json de projeto, além de settings.json da configuração Claude selecionada. Aceita CLAUDE_CONFIG_DIR e diretórios adicionais via profile. O leitor TOML reconhece tabelas simples e comando de uma linha. O diagnóstico só observa nomes, executáveis e indicação de URL. Nomes iguais em clientes distintos são sinalizados como repetidos. Nenhuma conexão ou resposta é inferida.
-
-Para telemetria futura, [status line do Claude](https://code.claude.com/docs/en/statusline), [hooks](https://code.claude.com/docs/en/hooks), [Codex App Server](https://developers.openai.com/codex/app-server/) e [OpenTelemetry do Gemini](https://geminicli.com/docs/cli/telemetry/) oferecem pontos de integração. Esta versão aceita dados explicitamente reportados. Não coleta franquias automaticamente. O adaptador de instruções fica em [examples](../examples/CLAUDE-GEMINI.md).
+Inventory is passive. It checks selected Codex and Gemini configurations, project .mcp.json files and the selected Claude settings directory, including CLAUDE_CONFIG_DIR and additional profiles. Simple TOML tables and one-line commands are supported. Duplicate names can occur across clients. Configured and found do not prove connectivity.

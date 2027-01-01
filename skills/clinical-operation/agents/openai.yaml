@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clinical operation"
+  short_description: "Coordinate agents, checkpoints and leases"
+  default_prompt: "Use $clinical-operation to inspect the project, coordinate a task and record a handoff."

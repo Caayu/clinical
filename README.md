@@ -1,29 +1,80 @@
-# Conductor
+![CLINICAL](docs/media/banner.png)
 
-Centro de operações local para Windows x64. Reúne projetos, worktrees, processos de agentes, checkpoints, métricas, artefatos e a fila cooperativa de benchmarks. Núcleo e servidor em Blood 0.0.29, painel em português e SQLite do Windows.
+# CLINICAL
 
-## Primeira sessão
+**Monitor the pulse of your development.**
 
-1. Dê dois cliques em **INICIAR-CONDUCTOR.bat**. No pacote portátil, extraia a pasta inteira antes. No checkout limpo, o inicializador tenta compilar. Consulte [instalação](docs/INSTALLATION.md).
-2. Abra [o painel](http://127.0.0.1:47631). A raiz inicial é a pasta projects do perfil Windows. O índice aparece aos poucos. Use Ctrl+K para buscar comandos, projetos e operações ou Alt+1 até Alt+9 para navegar.
-3. Em **Nova operação**, escolha o projeto, informe um identificador estável, agente e próxima ação. Abra a operação e use **Checkpoint** para atualizar o histórico. **Contexto** copia o JSON para outra sessão.
-4. Em **Worktrees**, clique na linha para ver arquivos, referências locais, stashes e diretórios vinculados. Em **Artefatos**, filtre por Galeria ou Imagem e abra a pasta de origem. HTML e scripts permanecem inertes.
-5. Para medir um programa, passe-o diretamente ao agendador. A CLI também funciona com o painel fechado.
+Written in Blood.
+
+[![Windows CI](https://github.com/Caayu/conductor/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/conductor/actions/workflows/windows.yml)
+![Blood 0.0.29](https://img.shields.io/badge/Blood-0.0.29-D71935)
+![Windows x64](https://img.shields.io/badge/Windows-x64-17191D)
+[![MIT license](https://img.shields.io/badge/license-MIT-087F68)](LICENSE)
+
+Clinical is a local Windows application for developers running several AI coding agents at once. See which worktree is changing, which job holds a benchmark lease and what the next session needs to do. It runs without a cloud account.
+
+![Day Shift showing live operations, telemetry, alerts and leases in a fictional workspace](docs/media/wide.png)
+
+[Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
+
+All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate. The repository retains its original URL pending owner approval.
+
+## Try it privately
+
+Use a full checkout on Windows 11 x64 with Blood 0.0.29, Visual Studio Clang, the Windows SDK, Git and Node.js 24. In PowerShell, run the following from the repository root.
 
 ```powershell
-.\conductor.exe status
-.\conductor.exe run --exclusive benchmark -- git.exe --version
-.\conductor.exe queue
-.\conductor.exe resume CONDUCTOR-001 compact
-.\conductor.exe stop
+.\scripts\build.ps1
+node scripts/demo.mjs
+Start-Process .\review\demo.html
 ```
 
-Os agentes identificados por processo podem ser instâncias auxiliares. A atividade sem relato permanece desconhecida. A exclusividade vale para clientes do mesmo banco que respeitam a reserva. Consulte [limitações](docs/LIMITATIONS.md).
+The offline demo has no connection to the local server. Reload to reset it. To compare the original product and Clinical, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the private dashboard and the gallery in separate tabs.
 
-## Guias
+## Quick start with your own projects
 
-- [Como contribuir](CONTRIBUTING.md) · [Abrir uma issue](https://github.com/Caayu/conductor/issues/new/choose)
-- [CLI](docs/CLI.md) · [MCP e clientes](docs/MCP.md) · [Skill opcional](skills/conductor-operation/SKILL.md)
-- [Arquitetura](docs/ARCHITECTURE.md) · [Blood](docs/BLOOD-CAPABILITIES.md) · [Decisões](docs/DECISIONS.md)
-- [Segurança](docs/SECURITY.md) · [Testes](docs/TESTING.md) · [Desempenho](docs/PERFORMANCE.md)
-- [Andamento](PROGRESSO.md) · [Mudanças](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+If you already use Conductor, read [upgrade and rollback](docs/INSTALLATION.md) first. Keep the same database for all clients expected to cooperate. For a new workspace, choose a root before the first scan.
+
+```powershell
+$env:CLINICAL_ROOT = 'D:\Studio'
+.\clinical.exe scan
+.\START-CLINICAL.bat
+```
+
+The native app serves the bundled UI on IPv4 loopback. Closing a tab leaves the monitor running. Use `.\clinical.exe stop` with the same data directory and port to stop it. The portable build includes its UI and needs no Node.js runtime.
+
+## Follow one operation across sessions
+
+1. Open **Projects → Relationships** and expand the repository. Inspect the branch, pending files and known worktrees.
+2. Choose **New operation**. Record the objective, milestone, pending work and next action. Each checkpoint keeps a snapshot of the indexed Git state.
+3. Look at **Vitals** for current resource pressure and cooperative reservations. The timeline shows the span of recorded reports. Select any trace to inspect samples.
+4. Open an operation and select **Copy handoff** for a compact recovery prompt. Use **Artifacts** to filter recent output or compare two images.
+
+```powershell
+.\clinical.exe checkpoint APP-021 "D:\Studio\Atlas" running "Build ready" "Inspect shadows" "Tests passed" "Review images" Codex
+.\clinical.exe run --exclusive benchmark -- cmd.exe /d /c ver
+.\clinical.exe queue
+.\clinical.exe resume APP-021 compact
+```
+
+The example requires an indexed project. Replace the Windows version command with your benchmark. A lease protects against cooperating clients on the same database. External programs can still interfere. See the [CLI guide](docs/CLI.md).
+
+## Connect an agent
+
+Use `clinical mcp` for read-only STDIO tools. A trusted client can launch `clinical mcp --agent studio-1` for scoped reports and reservations. The [MCP guide](docs/MCP.md) includes Claude Code, Codex and Gemini examples, compatibility options and the [operation skill](skills/clinical-operation/SKILL.md). No general command execution tool is exposed.
+
+## Why Blood
+
+[Blood](https://blood-lang.org/) owns the project index, reporting, scheduling, SQL, CLI, HTTP and MCP logic. The same functions decide what a client can do from each interface. A C adapter connects Windows APIs, counters, Winsock and WinSQLite. React and TypeScript render the local dashboard. Clinical is independent of the Blood team.
+
+Read the [architecture](docs/ARCHITECTURE.md), [language experiments](docs/BLOOD-CAPABILITIES.md), [upstream ledger](docs/UPSTREAM-CONTRIBUTIONS.md) and [visual identity](docs/DESIGN.md).
+
+## Performance and limits
+
+On the reference machine, warm common HTTP reads stayed below 7 ms at P95 in one run. First-use index creation and rare path searches can take hundreds of milliseconds. Reproduce the 460,000-row fixture with `.\clinical.exe run --exclusive benchmark -- node.exe tests/scale.mjs`. The [measurement report](docs/PERFORMANCE.md) documents the environment, regressions and sample sizes.
+
+Git inspection is read-only. Process names cannot establish agent intent. Models, account limits and approvals require explicit evidence. Local reports and backups may contain sensitive information. Read [privacy](docs/SECURITY.md) and [limitations](docs/LIMITATIONS.md) before using the app.
+
+## Contribute
+
+See [CONTRIBUTING](CONTRIBUTING.md), [development](docs/DEVELOPMENT.md), [tests](docs/TESTING.md) and [roadmap](docs/ROADMAP.md). Use only fictional data in public reports. Clinical uses the [MIT license](LICENSE). OpenMono ships under its [SIL Open Font License](ui/src/fonts/OFL.txt).
