@@ -29,7 +29,7 @@ export function signal(){
 const message=`<p class="lead">A local-first control center for AI coding agents, development workflows, and system resources.</p>`
 const intro=`<h1>CLINICAL</h1><p class="tagline">Monitor the pulse of your development.</p>`
 export const product=`<figure class="wrap dashboard"><figcaption><span>${icon('pulse')}Vitals <span class="dash-meta">/ Simulated workspace</span></span><a href="${base}demo/">Open interactive demo ${icon('out')}</a></figcaption>
-<a class="preview" href="${base}demo/" aria-label="Open the interactive demo with sample data">${['day','night'].map(mode=>`<picture class="${mode}"><source media="(max-width:640px)" srcset="${base}mobile-${mode}.png"><img src="${base}vitals-${mode}.png" width="1520" height="850" alt="Clinical Vitals with resource traces, agent activity, and open reservations in a simulated workspace"></picture>`).join('')}</a></figure>`
+<a class="preview" href="${base}demo/" aria-label="Open the interactive demo with sample data">${['day','night'].map(mode=>`<picture class="${mode}"><source width="430" height="730" media="(max-width:640px)" srcset="${base}mobile-${mode}.png"><img loading="lazy" src="${base}vitals-${mode}.png" width="1520" height="850" alt="Clinical Vitals with resource traces, agent activity, and open reservations in a simulated workspace"></picture>`).join('')}</a></figure>`
 export function hero(proposal="a"){
  if(proposal==="b")return `<section class="wrap console"><h1>CLINICAL</h1><div><div><p class="tagline">Monitor the pulse of your development.</p>${message}${ctas}</div><div class="terminal"><a href="${repo}/blob/main/docs/CLI.md">PowerShell ${icon('out')}</a><pre>&gt; .\\clinical.exe resume MRD-217 compact
 
@@ -37,5 +37,5 @@ export function hero(proposal="a"){
 Calibrated indirect lighting
 Next  Compare shadows in the north passage</pre>${signature}</div></div></section>${product}`
  if(proposal==="c")return `<section class="wrap live"><div>${intro}</div><div>${message}${ctas}</div></section>${product}`
- return `<section class="hero wrap"><div>${signature}${intro}${message}${ctas}</div><div class="wave">${signal()}</div></section>${product}`
+ return `<section class="hero wrap"><div>${signature}${intro}${message}${ctas}</div><a class="wave" href="${base}#checkpoint" aria-label="Inspect the sample checkpoint for MRD-217">${signal()}</a></section>${product}`
 }

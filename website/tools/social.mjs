@@ -8,13 +8,14 @@ try{
   await page.setViewportSize(mobile?{width:430,height:730}:{width:1520,height:850})
   await ready(page,server.url+'/clinical/demo/')
   await page.locator('.meters strong').first().waitFor()
-  await page.addStyleTag({content:'.web-banner{display:none}#root aside{top:0}'})
+  await page.addStyleTag({content:'.web-banner{display:none}#root aside,#root header{top:0}'})
   for(const shift of ['day','night']){
     await page.getByRole('button',{name:shift+' shift'}).click()
     await page.evaluate(()=>document.fonts.ready)
     await page.screenshot({path:'dist/'+(mobile?'mobile':'vitals')+'-'+shift+'.png'})
   }
  }
+ await page.getByRole('button',{name:'Day Shift'}).click()
  await page.setViewportSize({width:1200,height:630})
  await ready(page,server.url+'/clinical/')
  await page.addStyleTag({content:`header,footer,main>*:not(.hero),.actions,.lead{display:none}

@@ -40,7 +40,7 @@ ${route==="404.html"?'<meta name="robots" content="noindex">':`<link rel="canoni
 }
 export function layout(route:string,title:string,body:string,variant="",summary=description){
 return `<!doctype html><html lang="en-US"><head>${metadata(route,title,summary)}
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="preload" href="${base}inter.woff2" as="font" type="font/woff2" crossorigin>
 <script src="${base}theme.js"></script><link rel="stylesheet" href="${base}site.css"><script defer src="${base}site.js"></script>
 <noscript><style>.switch,.requires-js{display:none!important}</style></noscript>

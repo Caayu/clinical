@@ -2,6 +2,9 @@
 .web-banner a{color:var(--red);text-decoration:underline;text-underline-offset:3px}
 .web-banner span+span:before{content:"/";padding-right:1.5rem;color:var(--soft)}
 #root aside{top:2.65rem}
+@media(min-width:921px){.web-banner{position:sticky;top:0;z-index:5;height:2.65rem}#root header{top:2.65rem}}
+#root .brand img{width:2.05rem;aspect-ratio:1}
+#root .shifts button{min-width:32px;min-height:32px}
 #root .demo{display:none}
 @media(max-width:920px){
  .web-banner{font-size:.9rem;gap:10px;flex-wrap:wrap}

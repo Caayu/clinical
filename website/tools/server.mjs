@@ -13,6 +13,7 @@ export async function serve(review=false) {
    }
    try{
      const path=new URL(req.url,'http://local').pathname
+     if(path==='/robots.txt')return respond(404,'.txt',Buffer.from('Not found'))
      const root=path.startsWith('/clinical/')?'dist':review&&path.startsWith('/review/')?'review-output':null
      if(!root||!/^\/[a-zA-Z0-9._/-]+$/.test(path)||path.includes('..'))throw Error()
      const target=join(root,path.split('/').slice(2).join('/'),path.endsWith('/')?'index.html':'')

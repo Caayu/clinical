@@ -2,7 +2,9 @@
   "name": "clinical-website",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "dashboard": "npm --prefix ../ui run build && cd .. && node scripts/demo.mjs",
@@ -15,8 +17,10 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/subset-font": "2.3.0",
     "axe-core": "4.14.1",
     "playwright": "1.66.1",
+    "subset-font": "2.10.0",
     "typescript": "5.9.3"
   }
 }
