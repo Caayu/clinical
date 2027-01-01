@@ -1,0 +1,108 @@
+namespace conductor
+
+priv fn valid_id(id: str) -> bool {
+    if id.is_empty() || id.len()>100 { return false }
+    for i in 0..id.len() {
+        let c=id.byte(i)
+        if !(c>='a' && c<='z' || c>='A' && c<='Z' || c>='0' && c<='9' || c=='-' || c=='_' || c=='.') { return false }
+    }
+    true
+}
+priv fn operation_id(word: str) -> bool {
+    if word.is_empty() || word.byte(0)<'A' || !valid_id(word) || !word.contains("-") || word.contains(".") { return false }
+    let mut_count=0u64
+    for i in 0..word.len() {
+        let c=word.byte(i)
+        if c>='0' && c<='9' { mut_count+=1 } else { mut_count=0 }
+        if mut_count>=3 { return true }
+    }
+    false
+}
+priv fn observe(id: str,path: str,source: str,changed: str) needs { Win } {
+    exec("INSERT OR IGNORE INTO operations VALUES(upper(?1),?2,'',NULL,?4,'unknown',0,?3,'')",[id.clone(),path.clone(),source.clone(),changed.clone()])
+}
+priv fn documents(path: str) needs { Win,std.sys.Host } {
+    let info=sql("SELECT json_object('name',name,'time',cast(changed as text)) FROM projects WHERE path=?1",[path.clone()])
+    let n=field(info,"name")
+    let t=field(info,"time")
+    if operation_id(n) { observe(n,path,"Pasta",t) }
+    for doc in ["PROGRESSO.md","STATUS.md","RESULTADOS.md","README.md","PENDENCIAS.md"] {
+        let body=read_small("$path\\$doc")
+        if body.is_empty() { continue }
+        let i=0u64
+        for line in body.lines() {
+            i+=1
+            if i>12 {break}
+            if !line.starts_with("#") && !lower(line).contains("opera") {continue}
+            for w in line.replace("*","").replace("\u{60}","").replace(":"," ").split(" ") {
+                if operation_id(w) { observe(w,path,doc,t); break }
+            }
+        }
+    }
+}
+priv fn operations(n: u64) -> str needs { Win } {
+    sql("""
+        SELECT json_group_array(json_object('id',id,'project',project,'owner',owner,'state',state,'priority',priority,'started',started,'updated',updated,'origin',origin,'initial',initial,
+            'last',json((SELECT details FROM events e WHERE e.op=o.id ORDER BY e.id DESC LIMIT 1))))
+        FROM (SELECT * FROM operations ORDER BY (state='unknown'),updated DESC LIMIT $n) o
+    """)
+}
+priv fn state_ok(state: str) -> bool {
+    match state {
+        "starting" | "running" | "waiting_user" | "waiting_resource" | "waiting_permission" |
+        "executing_tool" | "testing" | "idle" | "rate_limited" | "interrupted" | "completed" |
+        "failed" | "unknown" | "review" | "blocked" => true,
+        _ => false,
+    }
+}
+priv fn snapshot(path: str) -> str needs { Win } {
+    sql("SELECT coalesce((SELECT json_set(info->'$.git','$.scanned',scanned) FROM projects WHERE path=?1),'{}')",[path.clone()])
+}
+priv fn report(body: str,actor: str,scoped: bool) -> str needs { Win } {
+    let id=field(body,"id")
+    let state=field(body,"state")
+    let path=clean(field(body,"project"))
+    if !valid_id(id) || !state_ok(state) || !valid_id(actor.replace(" ","_")) || body.len()>16384 { return error_json("ID, estado, agente ou tamanho inválido") }
+    let known=sql("SELECT path FROM projects WHERE path=?1",[path.clone()])
+    if known.is_empty() || !allowed(known) { return error_json("Projeto fora do índice") }
+    let git=snapshot(known)
+    let check=if scoped {" AND owner=?3"} else {""}
+    let saved=sql("""
+        BEGIN IMMEDIATE;
+        INSERT OR IGNORE INTO operations VALUES(?1,?2,?3,unixepoch(),unixepoch(),?4,0,'report',?5);
+        UPDATE operations SET owner=CASE WHEN owner='' OR owner='local' THEN ?3 ELSE owner END, started=coalesce(started,unixepoch()),origin='report',updated=unixepoch(),state=?4,
+        initial=CASE WHEN initial='' THEN ?5 ELSE initial END,priority=min(9,max(0,coalesce(cast(?6->>'priority' as integer),priority)))
+        WHERE id=?1 AND project=?2$check;
+        INSERT INTO events(op,agent,at,state,details,git)
+        SELECT ?1,?3,unixepoch(),?4,json_object('milestone',?6->>'milestone','next',?6->>'next','pending',?6->>'pending','tests',?6->>'tests',
+        'blockers',?6->>'blockers','docs',?6->>'docs','delivery',?6->>'delivery','model',?6->>'model','effort',?6->>'effort','session',?6->>'session','usage',?6->'usage'),?7
+        WHERE changes()=1;
+        SELECT changes();
+        COMMIT;
+    """,[id.clone(),known.clone(),actor.clone(),state.clone(),field(git,"sha"),body.clone(),git.clone()])
+    if saved!="1" { return error_json("ID pertence a outro projeto ou agente") }
+    resume(id,"json",1)
+}
+priv fn error_json(msg: str) -> str { "{\"error\":${json(msg)}}" }
+priv fn resume(id: str,format: str,n: u64) -> str needs { Win } {
+    let data=sql("""
+        SELECT json_object('id',id,'project',project,'state',state,'agent',owner,'origin',origin,'updated',updated,'initial',initial,
+        'branch',p.info->>'$.git.branch','sha',p.info->>'$.git.sha','scanned',p.scanned,
+        'files',p.info->'$.git.files','last',json((SELECT details FROM events WHERE op=?1 ORDER BY id DESC LIMIT 1)),
+        'events',(SELECT json_group_array(json_object('at',at,'agent',agent,'state',state,'details',json(details),'branch',git->>'branch','sha',git->>'sha','files',git->'files'))
+        FROM (SELECT * FROM events WHERE op=?1 ORDER BY id DESC LIMIT $n)))
+        FROM operations LEFT JOIN projects p ON project=p.path WHERE id=?1
+    """,[id.clone()])
+    if data=="" { return error_json("Operação ausente") }
+    if format=="json" { return data.clone() }
+    let b=sql("SELECT printf('%s · %s [%s]  \n%s · %s  \nMarco: %s  \nPróxima ação: %s',?1->>'id',?1->>'state',?1->>'origin',?1->>'branch',substr(?1->>'sha',1,10),?1->>'$.last.milestone',?1->>'$.last.next')",[data.clone()])
+    if format=="compact" { return b.clone() }
+    let extra=sql("SELECT printf('Projeto: %s  \nAgente: %s  \nPendências: %s  \nTestes: %s  \nBloqueios: %s  \nDocumentos: %s  \nGit observado (Unix %s): %s',?1->>'project',?1->>'agent',?1->>'$.last.pending',?1->>'$.last.tests',?1->>'$.last.blockers',?1->>'$.last.docs',?1->>'scanned',?1->>'files')",[data.clone()])
+    let prefix=if format=="markdown" {"## "} else {""}
+    let suffix=if format=="detailed" { sql("SELECT ?1->'events'",[data.clone()]) } else {""}
+    "$prefix$b  \n$extra\n$suffix"
+}
+test "operation ids" {
+    assert operation_id("RAIN-PRODUCT-001") && !operation_id("2027") && !valid_id("../../x")
+    assert !state_ok("anything")
+}

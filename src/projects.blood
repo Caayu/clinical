@@ -110,6 +110,7 @@ priv fn index_project(root: str,path: str,name: str) needs { Win,std.sys.Host } 
         INSERT OR REPLACE INTO artifacts SELECT value->>0,?1,value->>1,value->>2 FROM json_each(?6);
         COMMIT;
     """,[path.clone(),root.clone(),name.clone(),"${info.changed}",std.json.encode(info),std.json.encode(arts)])
+    documents(path)
 }
 priv fn discover(force: bool, dirty: Vec<str> = []) -> u64 needs { Win,std.sys.Host } {
     let count=0u64
