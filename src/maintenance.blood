@@ -10,10 +10,10 @@ priv fn import_reports(path:str) -> str needs {Win,std.sys.Host} {
     let raw=read_small(clean(path))
     if sql("SELECT json_valid(?1)",[raw.clone()])!="1" {return error_json("JSON inválido ou arquivo maior que 512 KiB")}
     let list=sql("""
-        SELECT json_group_array(value) FROM json_each(?1,'$.reports')
+        SELECT json_group_array(value || '') FROM json_each(?1,'$.reports')
         WHERE type='object' AND ?1->>'format'=1
     """,[raw.clone()])
-    let rows=sql("SELECT json_group_array(cast(value as text)) FROM json_each(?1)",[list.clone()])
+    let rows=list.clone()
     let records=std.json.decode<Vec<str>>(rows) ?? []
     if records.len()==0 || "${records.len()}"!=sql("SELECT json_array_length(?1,'$.reports')",[raw.clone()]) {return error_json("Formato inválido")}
     for row in records {

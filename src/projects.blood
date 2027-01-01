@@ -125,6 +125,8 @@ priv fn discover(force: bool, dirty: Vec<str> = []) -> u64 needs { Win,std.sys.H
             if at(s,1)=="d" && !ignore(lower(at(s,0))) { dirs.push("$root\\${s[0]}") }
         }
         for p in dirs {
+            if !force && !dirty.is_empty() && !dirty.contains(lower(p)) {continue}
+            if !force && quiet() {return count}
             let parts=p.split("\\")
             let name=at(parts,parts.len()-1)
             if !force && !dirty.contains(lower(p)) && sql("SELECT 1 FROM projects WHERE path=?1",[p.clone()])=="1" { continue }

@@ -97,6 +97,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
     true
 }
 priv fn serve() -> u8 needs { Win,std.sys.Host } {
+    if Win.install_dir()==0 {return 2}
     let html=std.sys.Fs.read_text("ui/dist/index.html") ?? ""
     let js=std.sys.Fs.read_text("ui/dist/app.js") ?? ""
     let css=std.sys.Fs.read_text("ui/dist/app.css") ?? ""
@@ -104,7 +105,11 @@ priv fn serve() -> u8 needs { Win,std.sys.Host } {
     if Win.listen()==0 {output("Porta 47631 ocupada");return 3}
     if !start_worker("monitor") || !start_worker("watch") {output("Falha ao iniciar coletores");return 4}
     output("http://127.0.0.1:47631")
-    while Win.accept()!=0 {
+    cache("stop","0")
+    while cached("stop","0")!="1" {
+        let accepted=Win.accept()
+        if accepted<0 {continue}
+        if accepted==0 {break}
         if !handle(html,js,css) { send("403 Forbidden","text/plain","") }
         Win.end()
     }

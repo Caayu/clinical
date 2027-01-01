@@ -28,8 +28,9 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
                     if sql("SELECT 1 FROM projects WHERE path=?1",[r.clone()])=="1" { unique(mut dirty,lower(r)) }
                 }
             }
-            if tick==0 || tick%60==0 || !dirty.is_empty() {
+            if tick==0 || tick%60==0 || !dirty.is_empty() || roots()!=cached("roots","") {
                 cache("index","busy")
+                if roots()!=cached("roots","") {dirty.clear();cache("roots",roots())}
                 let _=discover(false,dirty)
                 dirty.clear()
                 cache("index","idle")

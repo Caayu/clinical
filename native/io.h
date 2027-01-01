@@ -13,6 +13,9 @@ int cd_listen(void){
     return bind(listener,(struct sockaddr*)&a,sizeof(a))==0 && listen(listener,32)==0;
 }
 int cd_accept(void){
+    fd_set set; FD_ZERO(&set); FD_SET(listener,&set);
+    struct timeval timeout={2,0};
+    if(select(0,&set,NULL,NULL,&timeout)==0)return -1;
     client=accept(listener,NULL,NULL);
     DWORD ms=1200;
     setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,(char*)&ms,sizeof(ms));
@@ -87,5 +90,15 @@ int cd_folder(const char *s,size_t n){
     wchar_t arg[4100];
     swprintf(arg,4100,L"\"%ls\"",path);
     return (INT_PTR)ShellExecuteW(NULL,L"open",explorer,arg,NULL,SW_SHOWNORMAL)>32;
+}
+
+
+int cd_install_dir(void) {
+    wchar_t exe[4096];
+    DWORD n=GetModuleFileNameW(NULL,exe,4096);
+    if(!n||n>=4096)return 0;
+    wchar_t *p=wcsrchr(exe,L'\\');
+    if(!p)return 0;
+    *p=0;return SetCurrentDirectoryW(exe);
 }
 

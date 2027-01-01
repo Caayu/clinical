@@ -27,6 +27,7 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             if at(a,1)=="--agent" && valid_id(who) {stdio("mcp-$who")} else {stdio("")}
         },
         "diagnose" => {inspect_mcp();output(cached("mcp","[]"))},
+        "stop" => {cache("stop","1"); output("Encerramento solicitado")},
         "serve" => return serve(),
         "monitor" | "watch" => worker(cmd,num(at(a,1)).to_u32(),at(a,2)),
         "config" => output(configure(at(a,1),at(a,2))),
@@ -83,7 +84,7 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
         },
         "roots" => output(roots()),
         "status" => output(sql("SELECT json_object('version','0.1.0','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("Conductor 0.1.0\nserve | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nConsulte docs/CLI.md"),
+        _ => output("Conductor 0.1.0\nserve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nConsulte docs/CLI.md"),
     }
     0
 }

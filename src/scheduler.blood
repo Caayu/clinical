@@ -20,7 +20,9 @@ priv fn advance() needs { Win } {
         exec("""
             UPDATE leases AS q SET reason=CASE
             WHEN EXISTS(SELECT 1 FROM leases a WHERE a.id<>q.id AND
-                (a.resource=q.resource OR a.resource='benchmark' OR q.resource='benchmark') AND
+                (a.resource=q.resource OR a.resource='benchmark' OR q.resource='benchmark' OR
+                (a.resource IN ('gpu','render','blender','video') AND q.resource IN ('gpu','render','blender','video')) OR
+                (a.resource IN ('cpu','compile') AND q.resource IN ('cpu','compile'))) AND
                 (a.mode='exclusive' OR q.mode='exclusive') AND
                 (a.state='active' OR (a.state='queued' AND (a.priority>q.priority OR (a.priority=q.priority AND a.id<q.id)))))
                 THEN 'Reserva incompatível'
