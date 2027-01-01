@@ -1,0 +1,67 @@
+namespace clinical
+
+// Cover late inserts with a high-water mark. Capture rewritten rows in a
+// normal table so legacy writers need no access to virtual tables in triggers.
+priv fn search_init() needs {Win} {
+    if sql("SELECT 1 FROM sqlite_master WHERE name='search_water'")=="1" {return}
+    if sql("SELECT 1 FROM pragma_module_list WHERE name='fts5' AND sqlite_version()>='3.43.0'")!="1" {return}
+    exec("""
+        BEGIN IMMEDIATE;
+        CREATE VIRTUAL TABLE IF NOT EXISTS path_grams USING fts5(path,tokenize='trigram case_sensitive 1',content='',contentless_delete=1);
+        CREATE TABLE IF NOT EXISTS search_water(high INTEGER);
+        INSERT INTO search_water SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM search_water);
+        CREATE TABLE IF NOT EXISTS search_dirty(rid INTEGER PRIMARY KEY);
+        CREATE TRIGGER IF NOT EXISTS queue_new AFTER INSERT ON artifacts WHEN new.rowid<=(SELECT high FROM search_water)
+          BEGIN INSERT OR IGNORE INTO search_dirty VALUES(new.rowid); END;
+        CREATE TRIGGER IF NOT EXISTS queue_removed AFTER DELETE ON artifacts WHEN old.rowid<=(SELECT high FROM search_water)
+          BEGIN INSERT OR IGNORE INTO search_dirty VALUES(old.rowid); END;
+        CREATE TRIGGER IF NOT EXISTS queue_changed AFTER UPDATE OF path,rowid ON artifacts
+          BEGIN INSERT OR IGNORE INTO search_dirty VALUES(old.rowid); INSERT OR IGNORE INTO search_dirty VALUES(new.rowid); END;
+        COMMIT;
+    """)
+}
+
+priv fn search_available() -> bool needs {Win} {
+    sql("SELECT 1 FROM sqlite_master WHERE name='search_water' AND EXISTS(SELECT 1 FROM pragma_module_list WHERE name='fts5')")=="1"
+}
+
+priv fn index_batch() -> bool needs {Win} {
+    if sql("SELECT 1 WHERE EXISTS(SELECT 1 FROM search_dirty) OR (SELECT max(rowid) FROM artifacts)>(SELECT high FROM search_water)")!="1" {return false}
+    exec("""
+        BEGIN IMMEDIATE;
+        CREATE TEMP TABLE IF NOT EXISTS gram_batch(rid INTEGER PRIMARY KEY);
+        DELETE FROM gram_batch;
+        INSERT INTO gram_batch SELECT rid FROM search_dirty LIMIT 512;
+        DELETE FROM path_grams WHERE rowid IN (SELECT rid FROM gram_batch);
+        INSERT INTO path_grams(rowid,path) SELECT rowid,lower(path) FROM artifacts
+          WHERE rowid IN (SELECT rid FROM gram_batch) AND rowid<=(SELECT high FROM search_water);
+        DELETE FROM search_dirty WHERE rid IN (SELECT rid FROM gram_batch);
+        DELETE FROM gram_batch;
+        INSERT INTO gram_batch SELECT rowid FROM artifacts WHERE rowid>(SELECT high FROM search_water) ORDER BY rowid LIMIT 1024;
+        INSERT INTO path_grams(rowid,path) SELECT rowid,lower(path) FROM artifacts WHERE rowid IN (SELECT rid FROM gram_batch);
+        UPDATE search_water SET high=coalesce((SELECT max(rid) FROM gram_batch),high);
+        COMMIT;
+    """)
+    true
+}
+priv fn build_index() -> str needs {Win} {
+    if !search_available() {return error_json("Trigram search unavailable")}
+    exec("CREATE INDEX IF NOT EXISTS art_type ON artifacts(kind,changed DESC); CREATE INDEX IF NOT EXISTS art_tree ON artifacts(project,changed DESC)")
+    while index_batch() {}
+    sql("SELECT json_object('through',high,'dirty',(SELECT count(*) FROM search_dirty)) FROM search_water")
+}
+
+priv fn term_filter(term:str) -> str needs {Win} {
+    let exact=" AND instr(lower(a.path),lower(?3))>0"
+    if term=="" {return ""}
+    if term.len()>512 || !search_available() || sql("SELECT length(?1)>=3",[term.clone()])!="1" {return exact}
+    // Literal phrase. Match and verify the final predicate in one snapshot.
+    exact.push("""
+        AND a.rowid IN (
+            SELECT rowid FROM path_grams WHERE path_grams MATCH char(34)||replace(lower(?3),char(34),char(34,34))||char(34)
+            UNION ALL SELECT rid FROM search_dirty
+            UNION ALL SELECT rowid FROM artifacts WHERE rowid>(SELECT high FROM search_water)
+        )
+    """)
+    exact
+}

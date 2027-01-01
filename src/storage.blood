@@ -6,6 +6,8 @@ priv extern service Win {
     fn accept() -> i32 = "cd_accept"
     fn recv() -> u64 = "cd_recv"
     fn send(data: [u8]) = "cd_send"
+    fn submit(query:[u8],args:[u8]) -> i32 = "cd_submit"
+    fn ready() -> u64 = "cd_ready"
     fn end() = "cd_end"
     fn changes(root: [u8], index: u32) -> u64 = "cd_changes"
     fn folder(path: [u8]) -> i32 = "cd_folder"
@@ -36,6 +38,17 @@ priv fn sql(statement: str, args: Vec<str> = []) -> str needs { Win } {
         bytes.push_byte(0)
     }
     result(Win.sql(statement, bytes.view_of()))
+}
+
+priv fn read_page(statement:str,args:Vec<str>,async_read:bool) -> str needs {Win} {
+    if !async_read {return sql(statement,args)}
+    let bytes=std.bytes.Bytes.new()
+    for arg in args {
+        bytes.push_str(arg.replace("\0",""))
+        bytes.push_byte(0)
+    }
+    if Win.submit(statement,bytes.view_of())==1 {return ""}
+    error_json("Search busy. Retry shortly.")
 }
 
 priv fn exec(statement: str, args: Vec<str> = []) needs { Win } {

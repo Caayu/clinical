@@ -15,6 +15,12 @@ priv fn worker(role: str,parent: u32,birth: str) needs { Win,std.sys.Host } {
             let interval=std.num.clamp<u64>(num(setting("interval","5")),2,60)
             std.time.sleep(std.time.seconds(interval.to_i64()))
         } else {
+            if search_available() {
+                for batch in 0..12 {
+                    if quiet() || !index_batch() { break }
+                    std.time.sleep(std.time.millis(15))
+                }
+            }
             let rs=std.json.decode<Vec<str>>(roots()) ?? []
             for i in 0..rs.len() {
                 let r=clean(rs[i])

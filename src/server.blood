@@ -1,11 +1,11 @@
 namespace clinical
 
-priv fn artifacts(term: str,kind: str,limit: u64) -> str needs { Win } {
-    sql("""
+priv fn artifacts(term:str,kind:str,limit:u64,background:bool=false) -> str needs { Win } {
+    let filter=term_filter(term)
+    read_page("""
         SELECT json_group_array(json_object('path',path,'project',project,'kind',kind,'changed',changed))
-        FROM (SELECT * FROM artifacts WHERE (?1='' OR instr(lower(path),lower(?1))>0) AND (?2='' OR kind IN (?2,?3))
-        ORDER BY changed DESC LIMIT $limit)
-    """,[term.clone(),kind.clone(),legacy_kind(kind)])
+        FROM (SELECT * FROM artifacts a WHERE (?1='' OR kind IN (?1,?2)) $filter ORDER BY changed DESC LIMIT $limit)
+    """,[kind.clone(),legacy_kind(kind),term.clone()],background)
 }
 priv fn config() -> str needs { Win } {
     sql("SELECT json_object('profiles',(SELECT json_group_array(substr(key,9)) FROM settings WHERE key LIKE 'profile.%'),'roots',json_group_array(path),'interval',?1,'samples',?2,'quiet',?3,'external',?4,'exclude',?5,'usage',?6,'timeout',?7) FROM roots",
@@ -47,7 +47,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
         "/api/projects" => projects(2000),
         "/api/operations" => operations(1000),
         "/api/history" => history(keep_samples()),
-        "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200),
+        "/api/artifacts" => artifacts(field(body,"term"),field(body,"kind"),200,true),
         "/api/mcp" => cached("mcp","[]"),
         "/api/settings" => config(),
         "/api/resume" => resume(id,"json",50),
@@ -102,7 +102,8 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
         body.push(s)
     }
     if body.len()!=size || sql("SELECT json_valid(?1)",[body.clone()])!="1" { return false }
-    send("200 OK","application/json",api(path,body))
+    let response=api(path,body)
+    if response!="" {send("200 OK","application/json",response)}
     true
 }
 priv fn port() -> u16 needs {std.sys.Env} {
@@ -124,6 +125,12 @@ priv fn serve(companion:bool) -> u8 needs { Win,std.sys.Host } {
     cache(stop_key(port()),"0")
     while cached(stop_key(port()),"0")!="1" {
         let accepted=Win.accept()
+        if accepted == -2 {
+            let page=result(Win.ready())
+            send("200 OK","application/json",if page=="" {error_json("Search failed, expired or exceeded the response budget")} else {page.clone()})
+            Win.end()
+            continue
+        }
         if accepted<0 {continue}
         if accepted==0 {break}
         if !handle(html,js,css) { send("403 Forbidden","text/plain","") }
