@@ -1,3 +1,8 @@
+import { demoApi, epoch } from "./demo";
+export const DEMO =
+  location.hash.startsWith("#demo") ||
+  document.documentElement.hasAttribute("data-demo");
+export const now = () => (DEMO ? epoch : Math.floor(Date.now() / 1000));
 export type Proc = {
   name: string;
   agent: string;
@@ -10,6 +15,9 @@ export type Proc = {
   writes: number;
 };
 export type Metric = {
+  uptime?: number;
+  disk?: number | null;
+  self?: number | null;
   at: number;
   cpu: number | null;
   ram: number;
@@ -35,6 +43,8 @@ export type Lease = {
   code: number | null;
 };
 export type Live = {
+  review?: string;
+  pool?: { benchmark: string; interference: Pick<Proc, "name" | "pid">[] };
   history: Metric[];
   processes: Proc[];
   queue: Lease[];
@@ -42,6 +52,7 @@ export type Live = {
   index: string;
 };
 export type Project = {
+  availability?: string;
   name: string;
   path: string;
   changed: number;
@@ -71,6 +82,12 @@ export type Project = {
   };
 };
 export type Detail = {
+  pid?: string;
+  objective?: string;
+  decisions?: string;
+  evidence?: string;
+  approval?: string;
+  dependencies?: string;
   milestone: string;
   next: string;
   tests: string;
@@ -91,6 +108,11 @@ export type Event = {
   state: string;
 };
 export type Operation = {
+  marks?: number[];
+  started?: number;
+  branch?: string;
+  sha?: string;
+  files?: string[];
   id: string;
   project: string;
   owner: string;
@@ -102,6 +124,10 @@ export type Operation = {
   events?: Event[];
 };
 export type Asset = {
+  bytes?: number | null;
+  op?: string;
+  sha?: string;
+  approval?: string;
   path: string;
   project: string;
   kind: string;
@@ -125,36 +151,36 @@ export type Config = {
   exclude: string;
 };
 export const states: Record<string, string> = {
-  running: "Em andamento",
-  starting: "Iniciando",
-  testing: "Em teste",
-  executing_tool: "Executando ferramenta",
-  idle: "Ociosa",
-  waiting_user: "Aguardando usuário",
-  waiting_resource: "Aguardando recurso",
-  waiting_permission: "Aguardando permissão",
-  blocked: "Bloqueada",
-  interrupted: "Interrompida",
-  rate_limited: "Limite de uso",
-  review: "Para avaliação",
-  completed: "Concluída",
-  failed: "Falha",
-  unknown: "Sem relato",
-  active: "Em uso",
-  queued: "Na fila",
-  released: "Liberada",
-  cancelled: "Cancelada",
-  expired: "Expirada",
-  finished: "Finalizada",
-  abandoned: "Abandonada",
+  running: "Running",
+  starting: "Starting",
+  testing: "Testing",
+  executing_tool: "Using a tool",
+  idle: "Idle",
+  waiting_user: "Waiting for user",
+  waiting_resource: "Waiting for resource",
+  waiting_permission: "Waiting for permission",
+  blocked: "Blocked",
+  interrupted: "Interrupted",
+  rate_limited: "Rate limited",
+  review: "Needs review",
+  completed: "Completed",
+  failed: "Failed",
+  unknown: "Unreported",
+  active: "Active",
+  queued: "Queued",
+  released: "Released",
+  cancelled: "Canceled",
+  expired: "Expired",
+  finished: "Finished",
+  abandoned: "Abandoned",
 };
 export const basename = (p: string) => p.split(/[\\/]/).pop() || p;
 export const dirty = (p: Project) =>
   p.git.modified + p.git.staged + p.git.untracked + p.git.conflicts;
-export const numeric = (n: number) => n.toLocaleString("pt-BR");
+export const numeric = (n: number) => n.toLocaleString("en-US");
 export const time = (n: number) =>
   n
-    ? new Date(n * 1000).toLocaleString("pt-BR", {
+    ? new Date(n * 1000).toLocaleString("en-US", {
         day: "2-digit",
         month: "2-digit",
         hour: "2-digit",
@@ -166,7 +192,11 @@ export const bytes = (n: number | null) =>
     ? "—"
     : n >= 2 ** 30
       ? (n / 2 ** 30).toFixed(1) + " GiB"
-      : Math.round(n / 2 ** 20) + " MiB";
+      : n >= 2 ** 20
+        ? (n / 2 ** 20).toFixed(1) + " MiB"
+        : n >= 1024
+          ? (n / 1024).toFixed(1) + " KiB"
+          : n + " B";
 export const cpu = (n: number | null) =>
   n == null ? "—" : (n / 10).toFixed(1) + "%";
 export const tone = (s: string) =>
@@ -180,9 +210,19 @@ export const tone = (s: string) =>
           ? ""
           : "amber";
 export async function api<T>(route: string, payload: object = {}): Promise<T> {
+  if (DEMO) {
+    if (location.hash === "#demo-error") throw Error("Connection unavailable");
+    return structuredClone(
+      demoApi(
+        route,
+        payload as Record<string, string>,
+        location.hash === "#demo-empty",
+      ),
+    ) as T;
+  }
   const r = await fetch("/api/" + route, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Conductor": "1" },
+    headers: { "Content-Type": "application/json", "X-Clinical": "1" },
     body: JSON.stringify(payload),
   });
   if (!r.ok) throw Error("HTTP " + r.status);

@@ -1,7 +1,16 @@
-# Próximos incrementos
+# Roadmap
 
-1. Reconciliação de exclusões, sobrecarga de notificações e diretórios inacessíveis. Medir atualização por arquivo nas maiores worktrees. Tornar a recuperação após suspensão mais previsível.
-2. Cobrir filtros Git, branches sem upstream, conflitos relatados por arquivo e histórico de mudanças de documentos. Expor idade do snapshot com destaque.
-3. Validar os clientes Claude Code, Codex e Gemini separadamente com um perfil de teste. Adicionar eventos explícitos, identidade de sessão, dados de consumo com proveniência e notificações opt-in.
-4. Adicionar diagnóstico ativo apenas para servidores escolhidos pelo operador. Ampliar a política de recursos e separar a observação de processos externos da amostragem de desempenho.
-5. Evoluir aprovação de artefatos, localização em inglês, acessibilidade, testes de longa duração e retenção do índice. Repetir as provas nativas antes de atualizar Blood.
+## 0.2 review
+
+- Review the synthetic gallery at native sizes. Check screen readers and keyboard use with a human reviewer.
+- Exercise side-by-side use and confirm recovery from a disconnected project volume.
+- Check the initial catalog index build on slower disks.
+
+## Proposed for 0.3
+
+1. Add an indexed path search and cursor pagination. Move expensive reads off the synchronous request loop.
+2. Add a durable many-to-many artifact manifest with provenance, version and approval events.
+3. Evaluate opt-in hooks for verified process lifetimes and checkpoints. Preserve provider attribution for reported usage.
+4. Complete English UI strings and add native assistive-technology tests. Explore platform ports as Blood and its standard library mature.
+
+Changes to telemetry collection, publication and automatic agent setup require explicit review.

@@ -1,0 +1,309 @@
+@font-face {
+  font-family: Inter;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --nav-font: Inter, "Segoe UI", sans-serif;
+  --control: #494949;
+  --hover: #252321;
+  --rail: #0f1011;
+  --selected: #291619;
+  --graph: #ffffff10;
+  --tick: #ffffff08;
+  --secondary: #c7c4be;
+  --blueprint: #19191b;
+  --paper: #111;
+  --axis: #373735;
+  --accent: #ff566c;
+}
+:root:not([data-shift="night"]) {
+  color-scheme: light;
+  --black: #f4f6f8;
+  --surface: white;
+  --panel: #fafbfc;
+  --lift: #fff;
+  --edge: #d8dee5;
+  --hair: #e6e9ed;
+  --white: #111519;
+  --text: #17191d;
+  --muted: #555f6d;
+  --soft: #586373;
+  --red: #bf1430;
+  --blood: #d71935;
+  --green: #046e59;
+  --gold: #915000;
+  --sky: #18618f;
+  --focus: 2px solid #a50e25;
+  --control: #b7c0cb;
+  --hover: #edf2f7;
+  --rail: #fff;
+  --selected: #fff0f2;
+  --graph: #99aaba40;
+  --tick: #a7b2c22d;
+  --secondary: #38424f;
+  --blueprint: #f5f7f9;
+  --paper: white;
+  --axis: #dae0e6;
+  --accent: #bd112c;
+}
+body {
+  font-family: var(--nav-font);
+  font-weight: 450;
+}
+body,
+aside,
+header,
+section,
+dialog,
+.pulse .head,
+html {
+  transition:
+    background-color var(--speed) ease,
+    color var(--speed);
+}
+header {
+  background: var(--rail);
+}
+button,
+input,
+select {
+  font-family: var(--nav-font);
+}
+aside button {
+  font-weight: 510;
+}
+aside button[aria-current="page"] {
+  font-weight: 650;
+}
+.brand {
+  font: 820 1.48rem/1 var(--nav-font);
+  letter-spacing: 0.09em;
+  gap: 10px;
+}
+.brand img {
+  width: 2.05rem;
+  height: 2.05rem;
+}
+h1 {
+  font-family: var(--nav-font);
+  font-weight: 680;
+  letter-spacing: -0.04em;
+}
+h2,
+.head .link {
+  font-family: var(--nav-font);
+  font-size: 0.89rem !important;
+  letter-spacing: 0.065em;
+  font-weight: 710;
+}
+h3,
+h4,
+.eyebrow,
+.demo,
+th,
+.next > span:first-child {
+  font-weight: 400;
+  font-family: var(--display);
+}
+code,
+pre,
+small,
+.track,
+td,
+.meters,
+.meters button,
+.trace,
+.lane b,
+.agentstrip button,
+dd,
+.badge,
+.event,
+.tile b,
+.tip,
+.alerts b,
+kbd,
+.benchmark,
+.next b {
+  font-family: var(--font);
+}
+.ticks,
+.toolbar,
+.host {
+  font-size: 0.92rem;
+}
+.demo {
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: var(--gold);
+  background: var(--panel);
+  font-size: 0.83rem;
+}
+.shifts {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--edge);
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--black);
+}
+.shifts button {
+  color: var(--muted);
+  border: 1px solid transparent;
+  background: none;
+  padding: 5px;
+}
+.shifts button[aria-pressed="true"] {
+  background: var(--surface);
+  border-color: var(--edge);
+  color: var(--red);
+}
+.shifts button:focus-visible {
+  outline: var(--focus);
+}
+.shifts svg {
+  width: 1.07rem;
+  height: 1.07rem;
+}
+.pulse .head {
+  background: var(--surface);
+}
+.pulse .meters button {
+  background: var(--panel);
+}
+.pulse .meters button:hover {
+  background: var(--hover);
+}
+.meters .inline {
+  font-family: var(--nav-font);
+  font-size: 0.93rem;
+  font-weight: 640;
+}
+.meters strong {
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+}
+.meters .capacity {
+  height: 3px;
+  background: var(--edge);
+  display: flex;
+  overflow: hidden;
+  margin: 6px 0 0;
+}
+.capacity i {
+  background: var(--muted);
+  height: 100%;
+}
+.trace {
+  background-image:
+    linear-gradient(var(--graph) 1px, transparent 1px),
+    linear-gradient(90deg, var(--graph) 1px, transparent 1px),
+    linear-gradient(var(--tick) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tick) 1px, transparent 1px);
+  background-size:
+    40px 20px,
+    40px 20px,
+    8px 4px,
+    8px 4px;
+}
+.trace.big {
+  background-size:
+    72px 40px,
+    72px 40px,
+    12px 8px,
+    12px 8px;
+}
+.trace.cpu {
+  color: var(--red);
+}
+.trace.ram {
+  color: var(--sky);
+}
+.trace.vram {
+  color: var(--secondary);
+}
+.trace.self {
+  color: var(--green);
+}
+.trace .tip {
+  border: 1px solid var(--control);
+  color: var(--text);
+  background: var(--surface);
+}
+.track i {
+  background: currentColor;
+}
+.pulse .between small,
+.lane small,
+.head small {
+  color: var(--soft);
+}
+.track > span {
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+.agentstrip button .inline {
+  font-family: var(--nav-font);
+  font-weight: 640;
+}
+.agentstrip small,
+.tile small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.meters .limits {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.item b,
+.lane b {
+  font-weight: 650;
+}
+@media (max-width: 1500px) {
+  .meters .limits {
+    font-size: 0.77rem;
+  }
+  .brand {
+    font-size: 1.34rem;
+  }
+  .meters button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 1100px) {
+  header {
+    gap: 7px;
+  }
+  .shifts button {
+    padding: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .demo {
+    font-size: 0.71rem;
+  }
+  .shifts button {
+    padding: 3px;
+  }
+  .shifts {
+    gap: 1px;
+  }
+  .meters .limits {
+    display: none;
+  }
+  .search {
+    padding-inline: 6px;
+  }
+  .head .actions {
+    flex-wrap: wrap;
+  }
+  .agentstrip small {
+    font-size: 0.9rem;
+  }
+}

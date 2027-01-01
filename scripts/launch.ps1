@@ -1,19 +1,39 @@
+param([switch]$Review,[switch]$Headless)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$url = 'http://127.0.0.1:47631'
-function Test-ConductorReady {
+function Test-LocalPanel([string]$Address, [string]$Expected) {
     try {
-        $response=Invoke-WebRequest -UseBasicParsing -Uri "$url/health" -TimeoutSec 2 -MaximumRedirection 0
-        return ($response.Content -eq 'conductor-001')
+        $response=Invoke-WebRequest -UseBasicParsing -Uri $Address -TimeoutSec 2 -MaximumRedirection 0
+        return ($response.Content -eq $Expected)
     } catch { return $false }
 }
-if (-not (Test-ConductorReady)) {
-    $server = Start-Process -FilePath "$PWD\conductor.exe" -ArgumentList 'serve' -WindowStyle Hidden -PassThru
-    for ($i=0; $i -lt 25; $i++) {
+$base='http://127.0.0.1:47631'
+$hasPanel=Test-LocalPanel "$base/health" 'conductor-001'
+if ($Review -or (!$env:CLINICAL_PORT -and !$env:CLINICAL_HOME -and $hasPanel -and !(Test-LocalPanel "$base/candidate" 'clinical-002'))) {
+    $env:CLINICAL_PORT='47632'
+    $env:CLINICAL_HOME=Join-Path $env:LOCALAPPDATA 'Clinical-Review'
+    $env:CLINICAL_REVIEW='1'
+}
+if (!$env:CLINICAL_PORT) { $env:CLINICAL_PORT=if($env:CONDUCTOR_PORT){$env:CONDUCTOR_PORT}else{'47631'} }
+if(!$env:CLINICAL_HOME -and $env:CONDUCTOR_HOME){throw 'Set CLINICAL_HOME to an isolated destination before launching.'}
+$port=[int]$env:CLINICAL_PORT
+if ($port -lt 1024 -or $port -gt 65535) {throw 'Port invalid'}
+$url = "http://127.0.0.1:$port"
+if (!(Test-LocalPanel "$url/candidate" 'clinical-002')) {
+    $arguments='serve'
+    if ($Review -or !$env:CLINICAL_HOME -or $env:CLINICAL_REVIEW) {
+        & "$PWD\clinical.exe" migrate
+        if ($LASTEXITCODE -notin 0,3) { throw 'Snapshot migration failed.' }
+    }
+    $server = Start-Process -FilePath "$PWD\clinical.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    for ($i=0; $i -lt 30; $i++) {
         Start-Sleep -Milliseconds 150
-        if (Test-ConductorReady) { break }
-        if ($server.HasExited) { throw 'Servidor indisponivel. Verifique a porta 47631.' }
+        if (Test-LocalPanel "$url/candidate" 'clinical-002') { break }
+        if ($server.HasExited) { throw "Port $port unavailable" }
     }
 }
-if (-not (Test-ConductorReady)) { throw 'Servidor indisponivel' }
-Start-Process -FilePath $url
+if (!(Test-LocalPanel "$url/candidate" 'clinical-002')) { throw 'Server unavailable' }
+if (!$Headless) {
+    Start-Process -FilePath $url
+    if ($Review) { Start-Process -FilePath "$PWD\review\index.html" }
+}

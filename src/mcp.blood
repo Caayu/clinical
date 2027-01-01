@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv fn tool_list(write:bool) -> str needs {Win} {
     let tools: Vec<str>=[]
@@ -6,7 +6,7 @@ priv fn tool_list(write:bool) -> str needs {Win} {
         let fields=match name {
             "resume_context" | "heartbeat" | "release" => "id",
             "reserve" => "resource ttl priority mode",
-            "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery",
+            "checkpoint" | "report_progress" | "report_result" => "id project state milestone next tests pending blockers docs session model effort delivery objective decisions dependencies evidence approval pid",
             "artifacts" => "term kind",
             _ => "",
         }
@@ -18,13 +18,13 @@ priv fn tool_list(write:bool) -> str needs {Win} {
         }
         let required=if fields.starts_with("id project") { "[\"id\",\"project\",\"state\"]" } else if fields=="id" {"[\"id\"]"} else if name=="reserve" {"[\"resource\"]"} else {"[]"}
         let description=match name {
-            "reserve" => "Solicita recurso. Aguarde active. ttl em segundos e prioridade 0-9 como strings.",
-            "checkpoint" | "report_progress" | "report_result" => "Registra na própria operação. Use projeto absoluto e state running, testing, interrupted, failed ou completed.",
-            "resume_context" => "Recupera contexto da operação pelo id.",
-            _ => "Conductor local. limit e budget em bytes são strings numéricas. IDs são strings.",
+            "reserve" => "Request a resource. Wait for active. Pass TTL in seconds and priority from 0 to 9 as strings.",
+            "checkpoint" | "report_progress" | "report_result" => "Report your own operation. Use an absolute project path and a state such as running, testing, interrupted, failed or completed.",
+            "resume_context" => "Retrieve operation context by ID.",
+            _ => "Local Clinical query. Send limit, byte budget and IDs as strings.",
         }
         tools.push(sql("""
-           SELECT json_object('name','conductor_'||?1,'description',?2,'inputSchema',json_object('type','object','properties',json(?3),'required',json(?4),'additionalProperties',json('false')),'annotations',json_object('readOnlyHint',json(?5)))
+           SELECT json_object('name','clinical_'||?1,'description',?2,'inputSchema',json_object('type','object','properties',json(?3),'required',json(?4),'additionalProperties',json('false')),'annotations',json_object('readOnlyHint',json(?5)))
         """,[name.clone(),description.clone(),"{${std.text.join(props,",")}}",required.clone(),"${!writable}"]))
     }
     "{\"tools\":[${std.text.join(tools,",")}]}"
@@ -34,35 +34,35 @@ priv fn bound(body:str,key:str,default_value:u64,max:u64) -> u64 {
     if x==0 {default_value} else if x>max {max} else {x}
 }
 priv fn call_tool(name:str,args:str,owner:str) -> str needs {Win} {
-    if owner!="" && name=="conductor_queue" {schedule()}
+    if owner!="" && name=="clinical_queue" {schedule()}
     let n=bound(args,"limit",10,100)
     let id=field(args,"id")
     match name {
-        "conductor_status" => sql("SELECT json_object('projects',(SELECT count(*) FROM projects),'operations',(SELECT count(*) FROM operations),'active',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),'sample',json((SELECT metrics FROM samples ORDER BY at DESC LIMIT 1)))"),
-        "conductor_projects" | "conductor_worktrees" => sql("SELECT json_group_array(json_object('path',path,'branch',info->>'$.git.branch','repo',info->>'$.git.repo','sha',info->>'$.git.sha')) FROM (SELECT * FROM projects WHERE ?1='conductor_projects' OR info->>'$.git.repo'!='' ORDER BY changed DESC LIMIT $n)",[name.clone()]),
-        "conductor_conflicts" => sql("SELECT json_group_array(json_object('path',path,'conflicts',info->>'$.git.conflicts','behind',info->>'$.git.behind')) FROM (SELECT * FROM projects WHERE info->>'$.git.conflicts'>0 OR info->>'$.git.behind'>0 LIMIT $n)"),
-        "conductor_resources" => history(n),
-        "conductor_agents" => sql("SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(?1) LIMIT $n)",[agents()]),
-        "conductor_queue" => leases("",n),
-        "conductor_operations" => operations(n),
-        "conductor_artifacts" => artifacts(field(args,"term"),field(args,"kind"),n),
-        "conductor_resume_context" => resume(id,"json",n),
+        "clinical_status" => sql("SELECT json_object('projects',(SELECT count(*) FROM projects),'operations',(SELECT count(*) FROM operations),'active',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),'sample',json((SELECT metrics FROM samples ORDER BY at DESC LIMIT 1)))"),
+        "clinical_projects" | "clinical_worktrees" => sql("SELECT json_group_array(json_object('path',path,'branch',info->>'$.git.branch','repo',info->>'$.git.repo','sha',info->>'$.git.sha')) FROM (SELECT * FROM projects WHERE ?1='clinical_projects' OR info->>'$.git.repo'!='' ORDER BY changed DESC LIMIT $n)",[name.clone()]),
+        "clinical_conflicts" => sql("SELECT json_group_array(json_object('path',path,'conflicts',info->>'$.git.conflicts','behind',info->>'$.git.behind')) FROM (SELECT * FROM projects WHERE info->>'$.git.conflicts'>0 OR info->>'$.git.behind'>0 LIMIT $n)"),
+        "clinical_resources" => history(n),
+        "clinical_agents" => sql("SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(?1) LIMIT $n)",[agents()]),
+        "clinical_queue" => leases("",n),
+        "clinical_operations" => operations(n),
+        "clinical_artifacts" => artifacts(field(args,"term"),field(args,"kind"),n),
+        "clinical_resume_context" => resume(id,"json",n),
         _ => {
-            if owner=="" {return error_json("MCP somente leitura")}
+            if owner=="" {return error_json("Read-only MCP")}
             match name {
-                "conductor_reserve" => {
+                "clinical_reserve" => {
                     let mode=field(args,"mode")
                     let rid=request(field(args,"resource"),owner,if mode=="" {"exclusive"} else {mode.clone()},num(field(args,"priority")),bound(args,"ttl",300,3600),true)
-                    if rid=="" {error_json("Reserva inválida")} else {leases(rid,1)}
+                    if rid=="" {error_json("Invalid lease")} else {leases(rid,1)}
                 },
-                "conductor_heartbeat" | "conductor_release" => change_lease(id,owner,if name=="conductor_release" {"released"} else {"heartbeat"}),
-                "conductor_report_result" | "conductor_checkpoint" | "conductor_report_progress" => report(args,owner,true),
-                _ => error_json("Ferramenta desconhecida"),
+                "clinical_heartbeat" | "clinical_release" => change_lease(id,owner,if name=="clinical_release" {"released"} else {"heartbeat"}),
+                "clinical_report_result" | "clinical_checkpoint" | "clinical_report_progress" => report(args,owner,true),
+                _ => error_json("Unknown tool"),
             }
         },
     }
 }
-priv fn rpc(req:str,owner:str) -> str needs {Win} {
+priv fn rpc(req:str,owner:str,legacy:bool) -> str needs {Win} {
     if sql("SELECT json_valid(?1)",[req.clone()])!="1" {return r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#}
     let id=sql("SELECT ?1->'id'",[req.clone()])
     if id=="" {return ""}
@@ -72,16 +72,16 @@ priv fn rpc(req:str,owner:str) -> str needs {Win} {
     let prefix="{\"jsonrpc\":\"2.0\",\"id\":$id,"
     if v!="" && !modern {return "$prefix\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":${json(v)}}}}"}
     let result=match method {
-        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"conductor","version":"0.1.0"}}}"#,
-        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"conductor","version":"0.1.0"},"capabilities":{"tools":{}}}"#,
+        "server/discover" => r#"{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"clinical-mcp","version":"0.2.0-rc.1"}}}"#,
+        "initialize" => r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"clinical-mcp","version":"0.2.0-rc.1"},"capabilities":{"tools":{}}}"#,
         "ping" => "{}",
-        "tools/list" => tool_list(owner!=""),
+        "tools/list" => if legacy {tool_list(owner!="").replace("clinical_","conductor_")} else {tool_list(owner!="")},
         "tools/call" => {
             let name=sql("SELECT ?1->>'$.params.name'",[req.clone()])
             let args=sql("SELECT coalesce(?1->'$.params.arguments','{}')",[req.clone()])
-            let data=call_tool(name,args,owner)
+            let data=call_tool(name.replace("conductor_","clinical_"),args,owner)
             let budget=bound(args,"budget",6000,32000)
-            let text=if data.len()>budget {error_json("Resposta excede budget. Reduza limit ou aumente budget.")} else {data.clone()}
+            let text=if data.len()>budget {error_json("Response exceeds budget. Lower the limit or increase the budget.")} else {data.clone()}
             sql("SELECT json_object('content',json_array(json_object('type','text','text',?1)),'isError',json(CASE WHEN ?1->>'error' IS NULL THEN 'false' ELSE 'true' END))",[text.clone()])
         },
         _ => return "$prefix\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}",
@@ -89,7 +89,7 @@ priv fn rpc(req:str,owner:str) -> str needs {Win} {
     let data=if modern || method=="server/discover" {sql("SELECT json_set(?1,'$.resultType','complete')",[result.clone()])} else {result.clone()}
     "$prefix\"result\":$data}"
 }
-priv fn stdio(owner:str) needs {Win,std.sys.Stdio} {
+priv fn stdio(owner:str,legacy:bool) needs {Win,std.sys.Stdio} {
     let line=std.bytes.Bytes.new()
     loop {
         let buf=std.bytes.Bytes.new()
@@ -98,7 +98,7 @@ priv fn stdio(owner:str) needs {Win,std.sys.Stdio} {
         let data=buf.view_of()
         for i in 0..n {
             if data[i]=='\n' {
-                let response=rpc(line.to_str() ?? "",owner)
+                let response=rpc(line.to_str() ?? "",owner,legacy)
                 if response!="" {output(response)}
                 line.clear()
             } else {

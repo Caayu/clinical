@@ -1,0 +1,105 @@
+namespace clinical
+
+// Additive metadata only. Legacy clients still insert four columns in artifacts.
+priv fn explorer_init() needs { Win } {
+    exec("""
+        CREATE TABLE IF NOT EXISTS availability(path TEXT PRIMARY KEY COLLATE NOCASE, state TEXT, checked INTEGER);
+        CREATE TABLE IF NOT EXISTS file_sizes(path TEXT PRIMARY KEY COLLATE NOCASE, bytes INTEGER, changed INTEGER) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS asset_size ON file_sizes(bytes DESC);
+        CREATE TRIGGER IF NOT EXISTS forget_size AFTER DELETE ON artifacts BEGIN DELETE FROM file_sizes WHERE path=old.path; END;
+    """)
+}
+
+// A missing folder might just be a disconnected disk. Retain its inventory and events.
+priv fn reconcile(path: str, action: str) -> str needs { Win } {
+    let paths=sql("SELECT json_group_array(path) FROM projects WHERE ?1='' OR path=?1",[path.clone()])
+    let missing=0u64
+    let checked=0u64
+    for item in std.json.decode<Vec<str>>(paths) ?? [] {
+        checked+=1
+        let present=allowed(item)
+        if !present { missing+=1 }
+        let old=sql("SELECT state FROM availability WHERE path=?1",[item.clone()])
+        let state=if action=="restore" && path!="" {
+            if present {"present"} else {"missing"}
+        } else if old=="archived" || (action=="archive" && path!="" && !present) {
+            "archived"
+        } else if present {"present"} else {"missing"}
+        if state!=old {
+            exec("INSERT OR REPLACE INTO availability VALUES(?1,?2,unixepoch())",[item.clone(),state.clone()])
+        }
+    }
+    if checked==0 && path!="" {return error_json("Unknown project")}
+    "{\"checked\":$checked,\"missing\":$missing}"
+}
+
+// Persisted identifiers in v1 are part of the on-disk contract.
+priv fn legacy_kind(kind:str) -> str {
+    match kind {
+        "Document" => "Documento", "Image" => "Imagem", "Report" => "Relatório",
+        "Executable" => "Executável", "Gallery" => "Galeria", "Video" => "Vídeo",
+        "Documento" => "Document", "Imagem" => "Image", "Relatório" => "Report",
+        "Executável" => "Executable", "Galeria" => "Gallery", "Vídeo" => "Video",
+        _ => kind.clone(),
+    }
+}
+
+priv fn catalog(body:str) -> str needs {Win} {
+    let offset=std.num.clamp<u64>(num(field(body,"offset")),0,10000000)
+    let limit=bound(body,"limit",48,96)
+    let order=match field(body,"order") {
+        "size" => "s.bytes DESC,a.changed DESC",
+        "kind" => "a.kind,a.changed DESC",
+        "project" => "a.project,a.changed DESC",
+        "old" => "a.changed",
+        _ => "a.changed DESC",
+    }
+    let project=field(body,"project")
+    let kind=field(body,"kind")
+    let term=field(body,"term")
+    let op=field(body,"op")
+    let where_sql="1"
+    if project!="" {where_sql.push(" AND a.project=?1")}
+    if kind!="" {where_sql.push(" AND a.kind IN (?2,?5)")}
+    if term!="" {where_sql.push(" AND instr(lower(a.path),lower(?3))>0")}
+    if op!="" {where_sql.push(" AND a.project=(SELECT project FROM operations WHERE id=?4)")}
+    // Materialize only the selected rowids. Large offsets can stay on the time index.
+    let sort=field(body,"order")
+    let args: Vec<str>=[project.clone(),kind.clone(),term.clone(),op.clone(),legacy_kind(kind)]
+    if sort=="kind" || kind!="" {
+        exec("CREATE INDEX IF NOT EXISTS art_type ON artifacts(kind,changed DESC)")
+    }
+    if sort=="project" || project!="" || op!="" {
+        exec("CREATE INDEX IF NOT EXISTS art_tree ON artifacts(project,changed DESC)")
+    }
+    let window="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql ORDER BY $order LIMIT $limit OFFSET $offset"
+    if sort=="size" {
+        // Read known sizes directly from the covering index. Older monitors may have
+        // written rows without sizes. Append these in time order after measured files.
+        let sized="SELECT a.rowid AS rid FROM file_sizes s INDEXED BY asset_size CROSS JOIN artifacts a ON a.path=s.path AND a.changed=s.changed WHERE $where_sql ORDER BY s.bytes DESC"
+        let unknown="SELECT a.rowid AS rid FROM artifacts a WHERE $where_sql AND NOT EXISTS(SELECT 1 FROM file_sizes s WHERE s.path=a.path AND s.changed=a.changed) ORDER BY a.changed DESC"
+        window="SELECT * FROM ($sized) UNION ALL SELECT * FROM ($unknown) LIMIT $limit OFFSET $offset"
+    }
+    sql("""
+        WITH page AS MATERIALIZED ($window)
+        SELECT json_group_array(json_object('path',a.path,'project',a.project,'kind',CASE a.kind WHEN 'Documento' THEN 'Document' WHEN 'Imagem' THEN 'Image' WHEN 'Relatório' THEN 'Report' WHEN 'Executável' THEN 'Executable' WHEN 'Galeria' THEN 'Gallery' WHEN 'Vídeo' THEN 'Video' ELSE a.kind END,'changed',a.changed,'bytes',s.bytes))
+        FROM page CROSS JOIN artifacts a ON a.rowid=page.rid
+        LEFT JOIN file_sizes s ON s.path=a.path AND a.changed=s.changed
+    """,args)
+}
+
+priv fn resource_summary() -> str needs {Win} {
+    sql("""
+        SELECT json_object('mode','cooperative',
+          'benchmark',CASE WHEN EXISTS(SELECT 1 FROM leases WHERE state IN ('active','queued') AND expires>unixepoch()) THEN 'occupied' ELSE 'free' END,
+          'waiting',(SELECT count(*) FROM leases WHERE state='queued' AND expires>unixepoch()),
+          'reserved',(SELECT count(*) FROM leases WHERE state='active' AND expires>unixepoch()),
+          'interference',(SELECT json_group_array(json_object('name',value->>'name','pid',value->>'pid'))
+            FROM json_each((SELECT value FROM cache WHERE key='processes'))
+            WHERE lower(value->>'name') LIKE 'godot%.exe' OR lower(value->>'name')='blender.exe'))
+    """)
+}
+test "bounded catalog windows" {
+    assert bound("{\"limit\":\"200\"}","limit",48,96)==96
+    assert bound("{}","limit",48,96)==48
+}

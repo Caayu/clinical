@@ -1,50 +1,45 @@
-# CLI 0.1
+# Clinical CLI
 
-Execute na pasta do produto. Em PowerShell use o prefixo .\ ou o caminho absoluto do executável. A saída é UTF-8. Consulte também [MCP](MCP.md).
+Run from the product folder in PowerShell. Output uses UTF-8. Use `.\clinical.exe --help` for the command list. The shell examples use an indexed sample directory.
 
-| Comando | Comportamento |
+| Command after clinical | Behavior |
 |---|---|
-| serve / stop / status | Servidor, solicitação de encerramento e resumo do índice |
-| roots / root "D:\Projetos" | Lista ou acrescenta raiz local absoluta. Sem barra final |
-| scan / refresh "D:\Projetos\App" | Reindexação integral das raízes ou de um projeto conhecido |
-| projects / documents / operations | Inventário com Git, releitura de cabeçalhos ou operações |
-| agents / sample | Últimos processos identificados ou duas leituras do Windows |
-| artifacts "termo" "Galeria" | Até 100 caminhos, busca e categoria opcionais |
-| profile "Claude Max 2" "D:\Claude2" | Associa nome ao diretório de configuração para diagnóstico |
-| diagnose / mcp | Atualiza diagnóstico passivo ou atende STDIO |
-| config quiet 1 | Suspende coletas e novas indexações automáticas. Use 0 para retomar |
-| config interval 5 / config samples 720 | Intervalo de 2 a 60 segundos e retenção de 30 a 17280 amostras |
-| config external block | Aguarda Godot ou Blender compatível com a regra e observado nos últimos 60 s. O padrão warn apenas avisa |
-| config exclude temp,caches | Nomes de pasta em minúsculas, separados por vírgulas. Reexecute scan |
-| backup / export / import "D:\dados\relatos.json" | Cópia da base ou intercâmbio de relatos |
-| cleanup --confirm | Mantém até 50 eventos por operação, remove amostras com mais de 24 h e reservas encerradas há mais de 7 dias |
+| status, serve, stop | Inspect the database, launch the local dashboard, request shutdown on the selected port |
+| migrate | Import a verified legacy snapshot without replacing an existing destination |
+| roots, root "D:\Studio" | List or add a local absolute root |
+| scan, refresh "D:\Studio\Atlas" | Scan all roots or refresh one indexed project |
+| projects, documents, operations | Inspect inventory, reread document headings or list work |
+| reconcile | Check folder availability without deleting history |
+| reconcile "D:\Studio\Atlas" archive | Hide an absent reference. Use restore to bring it back |
+| agents, sample | List identified processes or take two OS readings |
+| artifacts "result" "Report" | Filter by path substring and optional kind, up to 100 items |
+| profile Studio "D:\Profiles\Studio" | Add a Claude configuration directory for passive diagnostics |
+| diagnose, mcp | Refresh passive endpoint inventory or serve read-only STDIO |
+| config quiet 1 | Pause automatic sampling and indexing. Set 0 to resume |
+| config interval 5, config samples 720 | Set sampling interval (2–60 seconds) or history length (30–17,280) |
+| config external block | Wait on recently observed Godot or Blender interference. Default warn |
+| config exclude temp,caches | Set lowercase directory exclusions. Rescan to update inventory |
+| backup, export, import "D:\Data\reports.json" | Make a full backup, export operation reports or validate a report file |
+| cleanup --confirm | Keep 50 events per operation. Drop samples older than 24 hours and closed leases older than seven days |
 
-## Operações
-
-```powershell
-.\conductor.exe checkpoint APP-001 "D:\Projetos\App" running "Integração pronta" "Executar testes" "Build OK" "Revisar saída" "Claude Max 1"
-.\conductor.exe report .\examples\operation.json Codex
-.\conductor.exe resume APP-001 compact
-```
-
-O primeiro comando cria ou atualiza a operação. Após ID e projeto, passe estado, marco, próxima ação e opcionalmente testes, pendências e agente, nessa ordem. O formato JSON evita argumentos vazios no Windows PowerShell. Adapte [o exemplo](../examples/operation.json) antes de enviar. Campos opcionais incluem priority de 0 a 9, session, model, effort, tests, pending, blockers, docs, delivery e usage informado pelo agente. Cada evento guarda seu próprio conjunto de campos e o último Git indexado. Use refresh antes para atualizar o snapshot. Não inclua dados de autenticação.
-
-Estados aceitos — starting, running, waiting_user, waiting_resource, waiting_permission, executing_tool, testing, idle, rate_limited, interrupted, completed, failed, unknown, review e blocked. Formatos de resume — compact, normal, detailed, markdown e json. A CLI limita o histórico de retomada a 12 eventos.
-
-## Reservas
+## Operations
 
 ```powershell
-.\conductor.exe reserve benchmark 300 5 exclusive
-.\conductor.exe queue
-.\conductor.exe heartbeat 42
-.\conductor.exe release 42
-.\conductor.exe run --exclusive benchmark -- programa.exe argumento
+.\clinical.exe checkpoint APP-021 "D:\Studio\Atlas" running "Build ready" "Inspect images" "Tests passed" "Review" Codex
+.\clinical.exe report .\examples\operation.json Codex
+.\clinical.exe resume APP-021 compact
 ```
 
-Substitua 42 pelo ID retornado. Estados queued e active têm significados diferentes. Comece somente em active. Renove periodicamente ao aguardar e ao executar. Use cancel para desistir. TTL manual de 2 a 86400 segundos, prioridade de 0 a 9, modo shared ou exclusive. A CLI interativa compartilha a identidade cli. O painel só libera reservas panel. O wrapper run usa PID e heartbeat próprio e repassa o código do programa. Aceita executáveis diretos. Não use uma reserva manual em paralelo para o mesmo trabalho.
+Resume accepts compact, normal, detailed, json or markdown. Reports use absolute indexed paths. Each checkpoint is a snapshot. Export is a report transfer format, not a full backup. Import accepts a local JSON file up to 512 KiB with a compatible format and new operation IDs.
 
-benchmark é exclusivo contra todos. cpu e compile compartilham um grupo, assim como gpu, blender, render e video. Outros nomes são independentes, incluindo godot e port-8080. Nomes são sensíveis a maiúsculas. Use sempre minúsculas. Uma reserva de porta não faz bind da porta.
+## Cooperative scheduling
 
-## Transferência
+```powershell
+.\clinical.exe run --exclusive benchmark -- cmd.exe /d /c ver
+.\clinical.exe reserve gpu 300 5 exclusive
+.\clinical.exe queue
+.\clinical.exe heartbeat 42
+.\clinical.exe release 42
+```
 
-export imprime JSON de relatos. Para salvar sem conversão de codificação no Windows PowerShell, use `cmd.exe /d /c ".\conductor.exe export > relatos.json"` na pasta do produto. import exige caminho absoluto, arquivo regular UTF-8 de até 512 KiB, projetos já indexados e IDs sem relatos anteriores. A importação usa o Git indexado no destino e preserva o instante dos eventos. A cópia integral via backup preserva o estado completo.
+Replace 42 with your returned ID. Wait for active and renew before half the TTL, including while queued. Use cancel to withdraw. Manual TTL is 2–86,400 seconds, priority 0–9 and mode shared or exclusive. The CLI uses one operator identity. The panel releases only its own requests. The run wrapper handles heartbeats and returns the child exit code. Never duplicate its reservation. Only cooperating clients on one database share exclusivity.

@@ -34,21 +34,70 @@ static void append(const char *fmt, ...) {
 }
 void cd_copy(char *dst,size_t n) { if (n && n==used) memcpy(dst,out,n); }
 static void die(void) {
-    fprintf(stderr,"Conductor SQLite: %s\n",sqlite3_errmsg(db));
+    fprintf(stderr,"Clinical SQLite: %s\n",sqlite3_errmsg(db));
     sqlite3_close_v2(db);
     exit(74);
 }
-void cd_open(void) {
-    wchar_t dir[4096],file[4200];
-    DWORD n=GetEnvironmentVariableW(L"CONDUCTOR_HOME",dir,4000);
-    if (!n) {
+
+static wchar_t database[4200];
+static int db_path(wchar_t *file,int legacy,int create){
+    wchar_t dir[4096];
+    DWORD n=GetEnvironmentVariableW(legacy?L"CONDUCTOR_HOME":L"CLINICAL_HOME",dir,4000);
+    if(!n){
         n=GetEnvironmentVariableW(L"LOCALAPPDATA",dir,4000);
-        if(n && n<4000) wcscat(dir,L"\\Conductor");
+        if(n && n<4000) wcscat(dir,legacy?L"\\Conductor":L"\\Clinical");
     }
-    if (!n || n>=4000) exit(74);
-    CreateDirectoryW(dir,NULL);
-    swprintf(file,4200,L"%ls\\conductor.sqlite",dir);
-    if(sqlite3_open16(file,&db)!=SQLITE_OK) die();
+    if(!n || n>=4000)return 0;
+    if(create && !CreateDirectoryW(dir,NULL) && GetLastError()!=ERROR_ALREADY_EXISTS)return 0;
+    swprintf(file,4200,L"%ls\\%ls.sqlite",dir,legacy?L"conductor":L"clinical");
+    return 1;
+}
+static int valid_snapshot(sqlite3 *c){
+    sqlite3_stmt *s=NULL;
+    int ok=sqlite3_prepare_v2(c,"SELECT 1 FROM pragma_quick_check,pragma_user_version WHERE quick_check='ok' AND user_version BETWEEN 1 AND 3 AND (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('operations','events','projects','leases','artifacts','settings','roots','cache','samples'))=9",-1,&s,0)==SQLITE_OK && sqlite3_step(s)==SQLITE_ROW;
+    sqlite3_finalize(s);
+    return ok;
+}
+// Read-only online backup includes committed WAL pages. Never overwrite an existing database.
+int cd_migrate(void){
+    wchar_t old[4200],tmp[4300];
+    char path[17000];
+    if(!db_path(database,0,1)||!db_path(old,1,0))return 0;
+    if(GetFileAttributesW(database)!=INVALID_FILE_ATTRIBUTES)return 2;
+    if(GetFileAttributesW(old)==INVALID_FILE_ATTRIBUTES)return 3;
+    if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,old,-1,path,sizeof(path),NULL,NULL))return 0;
+    swprintf(tmp,4300,L"%ls.%lu.%llu.tmp",database,GetCurrentProcessId(),GetTickCount64());
+    HANDLE h=CreateFileW(tmp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(h==INVALID_HANDLE_VALUE)return 0;
+    CloseHandle(h);
+    sqlite3 *source=NULL,*copy=NULL;
+    int ok=0;
+    if(sqlite3_open_v2(path,&source,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK && sqlite3_open16(tmp,&copy)==SQLITE_OK){
+        sqlite3_busy_timeout(source,5000);
+        sqlite3_backup *b=sqlite3_backup_init(copy,"main",source,"main");
+        if(b){
+            int status=sqlite3_backup_step(b,-1);
+            ok=sqlite3_backup_finish(b)==SQLITE_OK && status==SQLITE_DONE && valid_snapshot(copy);
+        }
+    }
+    sqlite3_close(source);
+    sqlite3_close(copy);
+    if(ok && MoveFileExW(tmp,database,MOVEFILE_WRITE_THROUGH))return 1;
+    DeleteFileW(tmp);
+    return 0;
+}
+uint64_t cd_uptime(void){return GetTickCount64()/1000;}
+void cd_open(void) {
+    int old=!GetEnvironmentVariableW(L"CLINICAL_HOME",NULL,0) && GetEnvironmentVariableW(L"CONDUCTOR_HOME",NULL,0);
+    if(!db_path(database,old,1))exit(74);
+    if(!old && !GetEnvironmentVariableW(L"CLINICAL_HOME",NULL,0) && GetFileAttributesW(database)==INVALID_FILE_ATTRIBUTES){
+        wchar_t legacy[4200];
+        if(db_path(legacy,1,0) && GetFileAttributesW(legacy)!=INVALID_FILE_ATTRIBUTES){
+            fputs("A legacy workspace exists. Run clinical migrate before first use or set CLINICAL_HOME.\n",stderr);
+            exit(74);
+        }
+    }
+    if(sqlite3_open16(database,&db)!=SQLITE_OK) die();
     sqlite3_busy_timeout(db,10000);
 }
 void cd_close(void) { sqlite3_close(db); free(out); }

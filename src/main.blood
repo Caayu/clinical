@@ -1,4 +1,4 @@
-namespace conductor
+namespace clinical
 
 priv fn at(a: Vec<str>, i: u64, fallback: str = "") -> str {
     a.get_cloned(i).unwrap_or(fallback.clone())
@@ -24,18 +24,19 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
         "cleanup" => { if at(a,1)!="--confirm" {return 2}; clean_history(); output("OK") },
         "mcp" => {
             let who=at(a,2)
-            if at(a,1)=="--agent" && valid_id(who) {stdio("mcp-$who")} else {stdio("")}
+            if at(a,1)=="--agent" && valid_id(who) {stdio("mcp-$who",a.contains("--legacy"))} else {stdio("",a.contains("--legacy"))}
         },
         "diagnose" => {inspect_mcp();output(cached("mcp","[]"))},
-        "stop" => {cache("stop","1"); output("Encerramento solicitado")},
-        "serve" => return serve(),
+        "reconcile" => output(reconcile(clean(at(a,1)),at(a,2))),
+        "stop" => {cache(stop_key(port()),"1"); output("Shutdown requested")},
+        "serve" => return serve(a.contains("--companion")),
         "monitor" | "watch" => worker(cmd,num(at(a,1)).to_u32(),at(a,2)),
         "config" => output(configure(at(a,1),at(a,2))),
         "artifacts" => output(artifacts(at(a,1),at(a,2),100)),
         "queue" => {schedule(); output(leases("",100))},
         "reserve" => {
             let id=request(at(a,1),"cli",at(a,4,"exclusive"),num(at(a,3,"5")),num(at(a,2,"300")),false)
-            if id=="" {output(error_json("Recurso, TTL, modo ou prioridade inválido")); return 2}
+            if id=="" {output(error_json("Invalid resource, TTL, mode or priority")); return 2}
             output(leases(id,1))
         },
         "release" | "heartbeat" | "cancel" => {
@@ -83,14 +84,25 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             output(roots())
         },
         "roots" => output(roots()),
-        "status" => output(sql("SELECT json_object('version','0.1.0','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("Conductor 0.1.0\nserve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nConsulte docs/CLI.md"),
+        "status" => output(sql("SELECT json_object('version','0.2.0-rc.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
+        _ => output("CLINICAL 0.2.0-rc.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nartifacts | diagnose | mcp | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
     }
     0
 }
 pub fn main() -> u8 {
     provide { std.sys.Host, Win } {
+        let args=std.os.args()
+        if at(args,0)=="migrate" {
+            let status=Win.migrate()
+            if status==1 {output("Verified snapshot imported");return 0}
+            if status==2 {output("Destination exists. No changes made.");return 0}
+            if status==3 {output("Legacy database missing");return 3}
+            output("Migration failed. Check the source schema and destination permissions.")
+            return 74
+        }
+        if at(args,0)=="--help" {return dispatch(args)}
         init()
+        explorer_init()
         defer Win.close()
         dispatch(std.os.args())
     }

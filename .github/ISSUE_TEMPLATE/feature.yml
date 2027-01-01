@@ -1,21 +1,21 @@
-name: Propor uma melhoria
-description: Explique o caso de uso e como avaliar o resultado.
+name: Feature request
+description: Suggest a focused Clinical improvement
+title: "[Feature] "
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Qual tarefa está difícil hoje?
-      description: Descreva o fluxo atual sem incluir dados pessoais ou de projetos privados.
+      label: What problem does this solve?
+      description: Use fictional examples without personal data.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Como o Conductor poderia ajudar?
+      label: Proposed behavior
     validations:
       required: true
   - type: textarea
-    id: acceptance
+    id: constraints
     attributes:
-      label: Como saberemos que a melhoria funciona?
-      description: Dê um exemplo de comportamento verificável.
+      label: Alternatives and implications for privacy, compatibility or performance

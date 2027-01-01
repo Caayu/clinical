@@ -1,4 +1,4 @@
-name: Validação do Conductor
+name: Clinical checks
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows x64 · build e testes
+    name: Windows x64 · build and tests
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -28,7 +28,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Preparar Blood 0.0.29
+      - name: Prepare Blood 0.0.29
         shell: pwsh
         run: |
           $url = 'https://github.com/anomalyco/blood/releases/download/v0.0.29/blood-0.0.29-windows-x86_64.zip'
@@ -37,16 +37,26 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'blood'
           Invoke-WebRequest -Uri $url -OutFile $zip
           if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-            throw 'O arquivo do Blood diverge do SHA-256 da versão 0.0.29.'
+            throw 'Blood archive SHA-256 mismatch for 0.0.29.'
           }
           Expand-Archive -LiteralPath $zip -DestinationPath $dir
           $compiler = @(Get-ChildItem -LiteralPath $dir -Filter blood.exe -File -Recurse)
-          if ($compiler.Count -ne 1) { throw 'Estrutura inesperada do pacote Blood.' }
+          if ($compiler.Count -ne 1) { throw 'Unexpected Blood package layout.' }
           & $compiler[0].FullName --version
           $compiler[0].DirectoryName >> $env:GITHUB_PATH
 
-      - name: Compilar núcleo e painel
+      - name: Build core and dashboard
         run: .\scripts\build.ps1
 
-      - name: Testar Blood, CLI, MCP, fila e painel em fixtures
+      - name: Test Blood, CLI, MCP, queue and dashboard on fixtures
         run: .\scripts\test.ps1 -Http
+
+      - name: Check terminology, upgrade safety and both visual themes
+        run: |
+          node scripts/english.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/migration.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/visual.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/visual.mjs --night

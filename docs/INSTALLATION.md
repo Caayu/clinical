@@ -1,17 +1,42 @@
-# Instalação e manutenção
+# Install Clinical on Windows 11 x64
 
-## Pacote portátil
+The portable candidate requires modern Windows SQLite with JSON support, Git for repository details and a browser. Extract the entire Clinical-0.2.0-rc.1-win-x64.zip locally. Keep clinical.exe, ui/dist and scripts together. No administrative rights, machine settings or cloud service are required. PowerShell must allow the local launcher.
 
-Extraia Conductor-win-x64.zip numa pasta local. Mantenha conductor.exe, ui/dist e scripts/launch.ps1 juntos. Execute INICIAR-CONDUCTOR.bat. O PowerShell local precisa permitir o script. O inicializador abre o navegador padrão e reaproveita uma instância saudável. Para uso manual, execute `.\conductor.exe serve` e navegue para http://127.0.0.1:47631. Fechar a aba mantém o servidor. Use `.\conductor.exe stop` e aguarde os coletores terminarem.
+- **Private demonstration**. Open review/demo.html directly. Synthetic state resets on reload. The file blocks network connections. Only share images of this workspace.
+- **Review alongside a previous installation**. Double-click REVIEW.bat. The dashboard opens at http://127.0.0.1:47632 and the local comparison gallery opens separately. Review uses %LOCALAPPDATA%\Clinical-Review. Its first launch imports a consistent snapshot when available. It tracks new measurements independently. The review queue and reports do not coordinate with the original instance. The real dashboard contains private data. The gallery contains only fictional data.
+- **Normal use**. Start START-CLINICAL.bat. The default is http://127.0.0.1:47631. A running legacy panel on the standard port triggers isolated review mode. Closing a tab leaves the service running. Use the CLI stop command with the same home and port.
 
-Testado em Windows 11 x64. Requer winsqlite3.dll com JSON, suporte a unixepoch e operadores JSON, além de Git recente no PATH para detalhes Git. Não usa serviços de nuvem, elevação, Python ou Node em produção. Não registra serviço, tarefas de inicialização nem PATH global.
+## New installation
 
-## Compilar a partir do Git
+Set CLINICAL_ROOT before first use to choose the initial folder. Otherwise the default is the projects folder in your Windows profile. Run clinical scan to populate a fresh database or update offline changes. Use clinical root to add folders. The dashboard is in American English.
 
-Use Blood 0.0.29 em %LOCALAPPDATA%\Programs\Blood\bin, Clang do Visual Studio com SDK Windows e Node 24 com npm. A primeira instalação de dependências da UI requer rede ou cache. Na raiz, com o servidor parado, execute `.\scripts\build.ps1` e depois `.\scripts\package.ps1`. O ZIP fica em build. O compilador usa seu cache normal. O empacotamento exclui o banco, configurações e módulos npm.
+## Upgrade and rollback
 
-## Dados locais
+Clinical uses %LOCALAPPDATA%\Clinical\clinical.sqlite. The source for migration defaults to %LOCALAPPDATA%\Conductor\conductor.sqlite. The migration reads it through a read-only SQLite online backup, checks integrity and recognized schema, then moves the staged snapshot into place without replacement. A missing source returns code 3. Existing destinations are left untouched. A repeat does not synchronize later changes. Before running other CLI commands on a legacy setup, run migrate or use the launcher.
 
-O diretório padrão é %LOCALAPPDATA%\Conductor. CONDUCTOR_HOME seleciona outro diretório de dados e CONDUCTOR_ROOT define a raiz inicial de um banco novo. Todos os clientes cooperativos devem compartilhar CONDUCTOR_HOME. O índice persiste entre execuções. Refaça o scan para reconciliar edições ocorridas com o observador desligado.
+For final cutover, wait for active jobs to finish, stop the old collectors with their owner's agreement, keep a consistent backup and run `.\clinical.exe migrate` before the first normal start. Point all cooperating clients at the same Clinical database. Check status, projects, queue and a handoff. For rollback, stop Clinical, preserve its data directory and switch clients back to the original untouched installation. New Clinical reports require explicit transfer if needed. Never mix WAL or SHM files from different backups.
 
-Use `conductor backup` para criar uma cópia consistente com VACUUM INTO. Para recuperação integral, pare todos os clientes, guarde a pasta antiga e copie o backup como conductor.sqlite em uma pasta de dados vazia. Nunca misture WAL/SHM de outra base. Exportação parcial e retenção estão descritas na [CLI](CLI.md).
+CLINICAL_HOME and CLINICAL_PORT select a different data directory and port. Legacy CONDUCTOR_ROOT and CONDUCTOR_PORT are fallbacks. With only CONDUCTOR_HOME defined, ordinary CLI commands access the old database explicitly. Set CLINICAL_HOME as well when testing an import. Never attach a second collector to the old installation.
+
+```powershell
+$env:CLINICAL_HOME = Join-Path $env:LOCALAPPDATA 'Clinical-Review'
+$env:CLINICAL_PORT = '47632'
+.\clinical.exe stop
+```
+
+## Existing Git checkouts
+
+The official repository is [Caayu/clinical](https://github.com/Caayu/clinical). If your checkout points directly to the previous project address, update the remote once from any linked worktree. Git normally shares this setting across all linked worktrees. Keep a fork's own origin and update its upstream remote instead.
+
+```powershell
+git remote -v
+git remote set-url origin git@github.com:Caayu/clinical.git
+git fetch origin
+git remote get-url --push --all origin
+```
+
+If you previously set a separate push URL for the same project, update that URL with `git remote set-url --push origin git@github.com:Caayu/clinical.git`. Leave unrelated push destinations intact. Existing folder names, worktrees, branches, databases and MCP paths can stay in place. A repository rename alone requires no application migration.
+
+## Build from source
+
+See [development](DEVELOPMENT.md). A full clone needs the baseline history to regenerate comparisons. The portable ZIP already includes the gallery. No package has been published to a registry.
