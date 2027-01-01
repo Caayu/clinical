@@ -15,6 +15,16 @@ try{
     await page.screenshot({path:'dist/'+(mobile?'mobile':'vitals')+'-'+shift+'.png'})
   }
  }
+ await page.setViewportSize({width:1200,height:630})
+ await ready(page,server.url+'/clinical/')
+ await page.addStyleTag({content:`header,footer,main>*:not(.hero),.actions,.lead{display:none}
+ .hero{min-height:630px;width:1080px;margin:auto;display:grid;grid-template-columns:52% 48%}
+ .hero h1{font-size:121px;letter-spacing:-.06em}
+ .tagline{font-size:46px;max-width:12em}
+ .signature{font-size:24px;margin-bottom:26px}
+ .wave{margin-inline:-4% -11%}.field text{font-size:23px}
+ `})
+ await page.screenshot({path:'dist/social.png'})
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:width===1440?900:844})
   for(const key of ['a','b','c']){

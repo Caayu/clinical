@@ -3,6 +3,8 @@ import {dirname} from 'node:path'
 import {stripTypeScriptTypes} from 'node:module'
 import {layout,file,base,origin} from './layout.ts'
 import {workspace,collision,handoff,renders} from './workspace.ts'
+import {engineering,performance} from './engineering.ts'
+import {docs,install,setup} from './guides.ts'
 import {hero} from './hero.ts'
 import {demo} from './demo.ts'
 export function write(path:string,content:string){
@@ -21,13 +23,15 @@ for(const [name,path] of Object.entries({
  'mono.woff2':'../ui/src/fonts/Regular.woff2','condensed.woff2':'../ui/src/fonts/CondensedMedium.woff2',
  'openmono-license.txt':'../ui/src/fonts/OFL.txt','mark.svg':'../docs/brand/a.svg'
 }))copyFileSync(path,'dist/'+name)
-emit('site.css',['tokens','hero','story'].map(name=>file('src/'+name+'.css')).join('\n'))
+emit('site.css',['tokens','hero','story','engineering'].map(name=>file('src/'+name+'.css')).join('\n'))
 for(const name of ['theme','site'])emit(name+'.js',stripTypeScriptTypes(file('src/'+name+'.ts')))
 for(const [i,style] of ['precision','lineage','living'].entries()){
  const key='abc'[i]
  write(`review-output/${key}/index.html`,layout(key+'/',style+' · Clinical',hero(key),style))
 }
-emit('index.html',layout('','Clinical · Monitor the pulse of your development',hero()+workspace+collision+handoff))
+emit('index.html',layout('','Clinical · Monitor the pulse of your development',hero()+workspace+collision+handoff+engineering+performance+install))
+emit("install/index.html",layout("install/","Get Clinical ? Windows installation",setup,"","Build Clinical from source on Windows 11 x64, run the CLI, and configure local MCP clients."))
+emit("docs/index.html",layout("docs/","Documentation ? Clinical",docs,"","Guides to installation, checkpoints, agents, scheduling, privacy, and contributing to Clinical."))
 emit('render-a.svg',renders[0]);emit('render-b.svg',renders[1])
 emit('404.html',layout('404.html','Page not found · Clinical',`<section class="wrap lost"><h1>Page not found.</h1><a href="${base}">Return to Clinical</a></section>`))
 emit('sitemap.xml',`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['','demo/','docs/','install/'].map(path=>`<url><loc>${origin+base+path}</loc></url>`).join('')}</urlset>`)
