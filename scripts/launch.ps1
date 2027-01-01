@@ -39,5 +39,5 @@ if (!(Test-LocalPanel "$url/candidate" 'clinical-004')) {
 if (!(Test-LocalPanel "$url/candidate" 'clinical-004')) { throw 'Server unavailable' }
 if (!$Headless) {
     Start-Process -FilePath $url
-    if ($Review) { Start-Process -FilePath "$PWD\review\index.html" }
+    if ($Review) { Start-Process -FilePath "$url/#usage"; Start-Process -FilePath "$PWD\review\usage.html" }
 }

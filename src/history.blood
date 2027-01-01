@@ -46,7 +46,7 @@ priv fn consume_record(mut run:Intake,line:str) needs {Win} {
            unixepoch(?1->>'timestamp','auto') ts,
            coalesce(?1->>'request',?1->>'event') uid,?1->>'kind' kind,?1->>'semantics' semantics)
           INSERT INTO candidates
-          SELECT provider,sid,project,ts,uid,kind,CASE semantics WHEN 'exclusive'
+          SELECT provider,sid,project,ts,uid,kind,?1->>'model',?1->>'input',?1->>'read',?1->>'output',?1->>'write',CASE semantics WHEN 'exclusive'
             THEN (?1->>'input')+(?1->>'read')+(?1->>'write')+(?1->>'output')
             WHEN 'inclusive' THEN (?1->>'input')+(?1->>'output') WHEN 'native' THEN ?1->>'native' WHEN 'total' THEN ?1->>'total' END
           FROM projected WHERE uid IS NOT NULL AND ts IS NOT NULL AND provider IS NOT NULL
@@ -167,7 +167,7 @@ priv fn read_records(mut run:Intake,path:str) needs {Win,std.sys.Host} {
 
 priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> str needs {Win,std.sys.Host} {
     let run=Intake {adapter:adapter.clone(),profile:profile.clone(),selection:selection.clone(),preview:preview}
-    if preview {exec("PRAGMA temp_store=MEMORY; CREATE TEMP TABLE candidates(provider,sid,project,ts,uid,kind,tokens,UNIQUE(provider,uid))")}
+    if preview {exec("PRAGMA temp_store=MEMORY; CREATE TEMP TABLE candidates(provider,sid,project,ts,uid,kind,model,inp,cr,outp,cw,tokens,UNIQUE(provider,uid))")}
     let dirs:Vec<str>=[root.clone()]
     while !dirs.is_empty() {
         let dir=dirs.pop() ?? ""
@@ -195,11 +195,10 @@ priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> s
     }
     let detail=if preview {
         let report=sql("""
-          WITH scopes AS (SELECT provider,sid,kind,CASE WHEN kind IN ('thread','cumulative') THEN max(tokens) ELSE sum(tokens) END AS t
-            FROM candidates GROUP BY provider,sid,kind)
+          WITH parts AS (SELECT *,CASE WHEN kind IN ('thread','cumulative') THEN max(0,tokens-coalesce(max(tokens) OVER (PARTITION BY provider,sid,kind ORDER BY ts,rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0)) ELSE tokens END AS t FROM candidates)
           SELECT json_object('first',min(ts),'last',max(ts),'sessions',count(DISTINCT sid),'projects',count(DISTINCT project),
            'projectPaths',json_group_array(DISTINCT project) FILTER(WHERE project IS NOT NULL),
-           'candidateTokens',cast((SELECT sum(t) FROM scopes) AS TEXT),'incomplete',count(*)-count(tokens),
+           'candidateTokens',cast((SELECT sum(t) FROM parts) AS TEXT),'today',cast((SELECT sum(t) FROM parts WHERE date(wall(ts),'unixepoch')=date(wall(unixepoch()),'unixepoch')) AS TEXT),'unmapped',cast((SELECT sum(t) FROM parts WHERE project IS NULL) AS TEXT),'models',(SELECT json_group_array(json_object('model',model,'tokens',tokens)) FROM (SELECT model,sum(t) tokens FROM parts GROUP BY model ORDER BY tokens DESC LIMIT 5)),'incomplete',count(*)-count(tokens),
            'estimatedBytes',count(*)*1024) FROM candidates
         """)
         exec("DROP TABLE candidates")

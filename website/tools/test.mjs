@@ -207,7 +207,7 @@ try {
   await p.getByRole("button", { name: "Reserve", exact: true }).click();
   await p.getByText("Confirm", { exact: true }).click();
   for (let i = 1; i <= 9; i++) {
-    await p.locator("aside button").nth(i).click();
+    await p.locator("aside button").nth(i===9?10:i).click();
     if (i === 3) {
       await p.locator(".timeline button").first().click();
       await p.locator("dialog").waitFor();

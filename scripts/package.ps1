@@ -16,7 +16,8 @@ foreach ($path in (git ls-files -- docs skills examples)) {
     }
 }
 New-Item -ItemType Directory -Force -Path "$target\review\shots" | Out-Null
-Copy-Item -LiteralPath review\index.html,review\demo.html -Destination "$target\review"
+Copy-Item -LiteralPath review\usage -Destination "$target\review" -Recurse
+Copy-Item -LiteralPath review\usage.html,review\index.html,review\demo.html -Destination "$target\review"
 foreach ($size in 1366,1920,2560) {
     foreach ($variant in 'a','b','n') {
         foreach ($screen in 0..9) { Copy-Item -LiteralPath "review\shots\$size-$variant-$screen.png" -Destination "$target\review\shots" }

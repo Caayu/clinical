@@ -1,0 +1,59 @@
+<!doctype html><html lang="en-US"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src 'self' file:;media-src 'self' file:;connect-src 'none';object-src 'none'">
+<title>Clinical · Usage review</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#17191d;font:14px 'Segoe UI',sans-serif}
+header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px;background:white;border-bottom:1px solid #d4dbe3}
+strong{font-size:17px;letter-spacing:2px}strong:before{content:'';display:inline-block;width:15px;height:15px;border:4px solid #d71935;border-right-color:transparent;transform:rotate(-16deg);border-radius:50%;vertical-align:-5px;margin-right:10px}
+small,span{font:12px Consolas,monospace;color:#505d70}button,select,a,textarea{font:inherit;background:white;border:1px solid #aeb8c4;border-radius:4px;color:inherit;padding:7px 11px}a,button,select{cursor:pointer}button:hover,a:hover{background:#eef3f7}button[aria-pressed=true]{background:#fff0f2;color:#a50e25;border-color:#bf1430}
+#export{background:#b91530;color:#fff;border-color:#b91530}#count{margin-left:auto}
+main{display:flex;gap:15px;padding:16px;align-items:flex-start;overflow:auto;height:calc(100vh - 234px)}
+figure{margin:0;flex:1;min-width:0}figcaption{font:13px Consolas,monospace;margin-bottom:8px}img,video{display:block;width:100%;border:1px solid #d4dbe3;cursor:zoom-in}main.zoom figure{flex:none}main.zoom img{width:auto;cursor:zoom-out}video{max-height:65vh}
+footer{border-top:1px solid #d4dbe3}textarea{flex:1;min-width:200px}
+@media(max-width:940px){main{height:65vh}header,footer,nav{padding:8px}textarea{flex-basis:100%}}
+</style></head><body>
+<header><strong>CLINICAL</strong><b>04 / Usage review</b><small>Synthetic workspace · local decisions</small><a href="demo.html#demo-usage" target="_blank" rel="noopener">Interactive demo</a><a href="index.html">Previous review</a><span id="count"></span><button id="export">Export JSON</button></header>
+<nav><button id="prev" aria-label="Previous">←</button><select id="scene" aria-label="Scene"></select><button id="next" aria-label="Next">→</button><select id="pair" aria-label="Compare"><option>Single</option><option>Day / Night</option><option>Previous / Current</option></select><button id="zoom">Native size</button><small id="state"></small></nav>
+<main></main><footer><div id="votes"></div><textarea rows="2" id="comment" aria-label="Add feedback" placeholder="Add feedback for this item"></textarea></footer>
+<script>
+const $=s=>document.getElementById(s),list=$('scene'),area=document.querySelector('main'),key='clinical-review-004-1'
+const views=['Overview','Projects','Operations','Agents','Models','Calendar','Events','Data sources','Reconciliation']
+const sizes={1366:'1366 × 768',1920:'1920 × 1080',2560:'2560 × 1440',3440:'3440 × 1440',430:'Narrow · 430',zoom:'200% zoom'}
+const items=[],votes=['Approve','Request changes','Reject','Pending']
+for(const size of ['1920','2560','1366','3440','430','zoom'])for(const shift of ['day','night']){
+ const screens=Object.assign({},views,size==='1920'?{chart:'Chart inspection',drill:'Day drill-down',budget:'Budgets',import:'Import preview',event:'Event evidence',filter:'Provider filter',heat:'Hourly intensity',empty:'Empty',fault:'Error',wait:'Loading',partial:'Partial coverage'}:{})
+ for(const [id,title] of Object.entries(screens))items.push({id:size+'-'+shift+'-'+id,label:sizes[size]+' / '+(shift==='day'?'Day':'Night')+' / '+title})
+}
+items.push({id:'motion',label:'Silent walkthrough'})
+let ratings={}
+try{ratings=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+for(const item of items){list.add(new Option(item.label,item.id));ratings[item.id]??={state:'Pending',comment:''}}
+function status(){
+ $('count').textContent=Object.values(ratings).filter(r=>r.state==='Pending').length+' pending'
+ $('state').textContent=ratings[list.value].state
+ for(const btn of $('votes').children)btn.setAttribute('aria-pressed',btn.textContent===ratings[list.value].state)
+}
+function save(){status();try{localStorage.setItem(key,JSON.stringify(ratings))}catch{$('state').textContent='Use Export JSON to keep feedback'}}
+function show(){
+ area.replaceChildren();area.scrollTo(0,0)
+ const id=list.value,mode=$('pair').selectedIndex
+ if(id==='motion'){const v=document.createElement('video');v.controls=true;v.src='../docs/media/usage.webm';area.append(v)}
+ else{
+ const pair=id.replace(/-(day|night)-/,v=>v==='-day-'?'-night-':'-day-')
+ const first=mode===2?'../docs/media/registry.png':mode===1?'usage/'+pair+'.png':null
+ for(const u of [first,'usage/'+id+'.png'].filter(Boolean)){
+ const f=document.createElement('figure'),l=document.createElement('figcaption'),img=new Image()
+ img.alt=u;img.onload=()=>l.textContent=(u===first?mode===2?'0.3 · Session snapshot':'Other shift':'Selected · '+id)+' / '+img.naturalWidth+' × '+img.naturalHeight
+ img.src=u;img.onclick=()=>$('zoom').click();f.append(l,img);area.append(f)
+ }}
+ $('comment').value=ratings[id].comment;status()
+}
+for(const vote of votes){const b=document.createElement('button');b.textContent=vote;b.onclick=()=>{ratings[list.value].state=vote;save()};$('votes').append(b)}
+$('comment').oninput=e=>{ratings[list.value].comment=e.target.value;save()}
+$('zoom').onclick=()=>{$('zoom').textContent=area.classList.toggle('zoom')?'Fit':'Native size'}
+const advance=i=>{list.selectedIndex=(list.selectedIndex+i+items.length)%items.length;show()}
+$('next').onclick=()=>advance(1);$('prev').onclick=()=>advance(-1)
+list.onchange=$('pair').onchange=show
+document.onkeydown=e=>{if(!['SELECT','TEXTAREA'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();advance(e.key==='ArrowLeft'?-1:1)}}
+$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:'0.4.0-alpha.1',ratings},null,2)],{type:'application/json'}));a.download='clinical-004-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+show()
+</script></body></html>

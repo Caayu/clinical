@@ -39,7 +39,7 @@ try {
     );
   }
   for (let i = 1; i < 10; i++) {
-    await page.locator("aside button").nth(i).click();
+    await page.locator("aside button").nth(i===9?10:i).click();
     await page.waitForTimeout(300);
     console.log(
       await page.locator("h1").textContent(),

@@ -46,6 +46,8 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         if field(body,k)!="" {filters.push(" AND coalesce(v.$k,'Unassigned')=?1->>'$k'")}
     }
     if field(body,"query")!="" {filters.push(" AND instr(lower((SELECT info FROM usage_dims WHERE id=v.id)),lower(?1->>'query'))>0")}
+    if field(body,"weekday")!="" {filter.push(" AND strftime('%w',wall(f.ts),'unixepoch')=?1->>'weekday'")}
+    if field(body,"hour")!="" {filter.push(" AND strftime('%H',wall(f.ts),'unixepoch')=printf('%02d',?1->>'hour')")}
     let selected="$filter$filters"
     if view=="notes" {return sql("SELECT json_group_array(json_object('source',source,'reason',reason,'count',n,'last',latest)) FROM (SELECT source,reason,sum(occurrences) n,max(seen) latest FROM usage_notes GROUP BY source,reason ORDER BY latest DESC LIMIT $n)")}
     if view=="config" {return sql("SELECT json_object('enabled',coalesce((SELECT value FROM settings WHERE key='usage'),'0'),'files',(SELECT count(*) FROM usage_files),'updated',(SELECT max(updated) FROM usage_files),'issues',(SELECT sum(errors) FROM usage_files),'latest',(SELECT max(ts) FROM usage_facts),'prices',(SELECT count(*) FROM usage_rates),'preview',json(coalesce((SELECT value FROM cache WHERE key='usagePreview'),'[]')))")}
@@ -76,8 +78,8 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         """,args,background)
     }
     let detailed=field(body,"grain")=="minute" || num(field(body,"from"))%3600!=0 || num(field(body,"to"))%3600!=0
-    let exact=field(body,"from")!="" || field(body,"to")!=""
-    let by_hour="hour clock dateHour".split(" ").contains(field(body,"grain"))
+    let exact=sql("SELECT 1 WHERE wall(nullif(?1->>'from',''))%86400!=0 OR wall(nullif(?1->>'to',''))%86400!=0",[body.clone()])=="1"
+    let by_hour=field(body,"weekday")!="" || field(body,"hour")!="" || "hour clock dateHour".split(" ").contains(field(body,"grain"))
     let source=if detailed {
         "(SELECT *,1 n,total IS NOT NULL known,issue IS NOT NULL issues,CASE WHEN currency='USD' THEN actual END usd,CASE WHEN currency='BRL' THEN actual END brl,1 minutes FROM usage_facts)"
     } else if by_hour || exact {"usage_hour"} else {"usage_days"}

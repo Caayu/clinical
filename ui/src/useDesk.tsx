@@ -24,6 +24,7 @@ export const titles = [
   "Artifacts",
   "MCP servers",
   "Settings",
+  "Usage",
 ];
 export type Field = "cpu" | "ram" | "gpu" | "vram" | "disk" | "self";
 export type Target =
@@ -58,7 +59,7 @@ type View = {
   full?: Target;
 };
 const initial: View = {
-  page: 0,
+  page: location.hash.includes("usage") ? 10 : 0,
   q: "",
   filter: "",
   project: "",
@@ -237,6 +238,9 @@ function useController() {
       } else if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         back();
+      } else if (e.altKey && e.key.toLowerCase() === "u") {
+        e.preventDefault();
+        go(10);
       } else if (e.altKey && /^[0-9]$/.test(e.key)) {
         e.preventDefault();
         go((Number(e.key) + 9) % 10);
