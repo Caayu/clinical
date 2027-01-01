@@ -64,7 +64,7 @@ export const engineering = `<section class="dark" id="blood"><div class="wrap ch
  <div>${snippet("src/scheduler.blood", "schedule")}<details><summary>How native results cross into Blood</summary><p>The C adapter reuses its output buffer. Blood copies each result before the next call.</p>${snippet("src/storage.blood", "result")}</details></div></div>
  <h3>Inside Clinical <small>Windows x64</small></h3>
  <div class="architecture">${architecture.map(([name, role, ...paths], i) => `<details name="component" ${i === 0 ? "open" : ""}><summary>${name}</summary><div><p>${role}</p>${paths.map(link).join("")}</div></details>`).join("")}</div>
- <p class="fine">Blood accounts for 82.9% of backend source bytes in Clinical 0.2.0-rc.1. <a href="${repo}/blob/6309ef7/scripts/count.mjs">Counting method</a> — tracked Blood and native C/header files, UTF-8 with LF line endings. The React dashboard is outside this count. Clinical is an independent project.</p>
+ <p class="fine">Blood accounts for 88.8% of backend source bytes in Clinical 0.4.0-alpha.1. <a href="${repo}/blob/main/scripts/count.mjs">Counting method</a> — tracked Blood and native C/header files, UTF-8 with LF line endings. The React dashboard is outside this count. Clinical is an independent project.</p>
 </div></section>`;
 // Keep the reference cohort intact when the next candidate archives these results.
 const archive = "../docs/PERFORMANCE-002.md";
@@ -87,7 +87,7 @@ const bars = metrics
   })
   .join("");
 export const performance = `<section class="wrap chapter" id="performance"><div class="split">
- <div><h2>On the clock.</h2><p>Warm HTTP reads took less than 7 ms at the 95th percentile on the reference machine. The live route slowed from 4.24 to 5.42 ms.</p>
+ <div><h2>Usage at scale.</h2><p>In a synthetic test of 10 million events, daily summaries took 6.26 ms at P95. Monthly summaries took 30.86 ms. Each query used 31 warm samples.</p><a class="link" href="${repo}/blob/main/docs/USAGE-PERFORMANCE.md">See the 0.4 measurements ${icon("out")}</a><h3>Earlier benchmarks · 0.2</h3><p>Warm HTTP reads took less than 7 ms at the 95th percentile on the reference machine. The live route slowed from 4.24 to 5.42 ms.</p>
  <p>Clinical 0.2.0-rc.1 · Blood 0.0.29 release<br>Windows 11 x64 · 16 logical processors · 32 GiB RAM</p>
  <a class="link" href="${repo}/blob/6309ef7/docs/PERFORMANCE.md">Full measurement report ${icon("out")}</a></div>
  <div><table class="bars"><caption>Warm HTTP requests · P95 in ms</caption><thead><tr><th>Route</th><th>0–8 ms</th><th>Previous</th><th>Clinical</th></tr></thead><tbody>${bars}</tbody></table>

@@ -181,6 +181,9 @@ try {
   await p.locator(".architecture summary").nth(2).click();
   assert(await p.locator(".architecture details").nth(2).locator("p").isVisible());
   await ready(p, root + "install/");
+  assert.equal(await p.locator('a[href="https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip"]').count(), 1);
+  assert.equal(await p.locator('a[href="https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip.sha256"]').count(), 1);
+  assert.match(await p.locator("main").innerText(), /Get-FileHash/);
   await p.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (text) => (window.copied = text) },

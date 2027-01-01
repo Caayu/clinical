@@ -43,7 +43,7 @@ export const header = `<header><div class="wrap bar">${brand}<nav>${nav}</nav><d
   )}</div>${gitLink}<details class="menu"><summary aria-label="Navigation">${icon("menu")}</summary><nav>${nav}${gitLink}</nav></details></div></header>`;
 export const footer = `<footer><div class="wrap bar">${brand}<a href="${base}docs/">Documentation</a><a href="${repo}/blob/main/docs/SECURITY.md">Privacy</a><a href="${repo}/blob/main/LICENSE">MIT license</a>${gitLink}</div></footer>`;
 export const description =
-  "Local-first orchestration and monitoring for AI coding agents, development workflows, and system resources on Windows.";
+  "Local-first orchestration and monitoring for AI coding agents, token usage, and system resources on Windows.";
 export function metadata(route: string, title: string, summary = description) {
   const canonical = origin + base + route;
   return `<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="description" content="${summary}">

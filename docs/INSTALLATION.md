@@ -1,9 +1,24 @@
 # Install Clinical on Windows 11 x64
 
+[Download the portable preview](https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip) or use PowerShell in a new folder. The archive is unsigned. Check the [SHA-256](https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip.sha256) before launching. The public ZIP contains the runtime only. The review gallery and REVIEW.bat are available in the development checkout.
+
+```powershell
+$file = 'Clinical-0.4.0-alpha.1-win-x64.zip'
+$url = "https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/$file"
+curl.exe -fL -o $file $url
+if ($LASTEXITCODE) { throw 'Download failed' }
+$sum = curl.exe -fsSL "$url.sha256"
+if ($LASTEXITCODE -or !($sum -match '^([0-9a-f]{64})  Clinical-0\.4\.0-alpha\.1-win-x64\.zip$')) { throw 'Invalid checksum file' }
+if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Matches[1]) { throw 'Checksum mismatch' }
+Expand-Archive -LiteralPath $file -DestinationPath .\Clinical-0.4.0-alpha.1
+```
+
+Open the extracted Clinical folder and double-click START-CLINICAL.bat. Usage collection is off by default.
+
 The portable candidate requires modern Windows SQLite with JSON support, Git for repository details and a browser. Extract the entire Clinical-0.4.0-alpha.1-win-x64.zip locally. Keep clinical.exe, ui/dist and scripts together. No administrative rights, machine settings or cloud service are required. PowerShell must allow the local launcher.
 
-- **Private demonstration**. Open review/demo.html directly. Synthetic state resets on reload. The file blocks network connections. Only share images of this workspace.
-- **Review alongside a previous installation**. Double-click REVIEW.bat. The dashboard opens at http://127.0.0.1:47634 and the local comparison gallery opens separately. Review uses %LOCALAPPDATA%\Clinical-004-Review. It does not migrate a previous home or import provider usage. See [Usage](USAGE.md). It tracks new measurements independently. The review queue and reports do not coordinate with the original instance. The real dashboard contains private data. The gallery contains only fictional data.
+- **Private demonstration (review package only)**. Open review/demo.html directly. Synthetic state resets on reload. The file blocks network connections. Only share images of this workspace.
+- **Review alongside a previous installation (review package only)**. Double-click REVIEW.bat. The dashboard opens at http://127.0.0.1:47634 and the local comparison gallery opens separately. Review uses %LOCALAPPDATA%\Clinical-004-Review. It does not migrate a previous home or import provider usage. See [Usage](USAGE.md). It tracks new measurements independently. The review queue and reports do not coordinate with the original instance. The real dashboard contains private data. The gallery contains only fictional data.
 - **Normal use**. Start START-CLINICAL.bat. The default is http://127.0.0.1:47631. A running legacy panel on the standard port triggers isolated review mode. Closing a tab leaves the service running. Use the CLI stop command with the same home and port.
 
 ## New installation

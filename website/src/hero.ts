@@ -32,7 +32,7 @@ export function signal() {
  <circle cx="392" cy="28" r="10" fill="var(--paper)" stroke="var(--red)"/><circle cx="392" cy="28" r="5" fill="var(--red)"/>
  <g fill="currentColor" font-family="Kinky,monospace" font-size="16"><text x="559" y="33">MRD-217</text><text x="187" y="469">−30s</text><text x="388" y="469">−20s</text><text x="588" y="469">−10s</text></g></svg>`;
 }
-const message = `<p class="lead">A local-first control center for AI coding agents, development workflows, and system resources.</p>`;
+const message = `<p class="lead">Monitor AI coding agents, track token usage, and coordinate work across Git worktrees. Local on Windows.</p>`;
 const intro = `<h1>CLINICAL</h1><p class="tagline">Monitor the pulse of your development.</p>`;
 export const product = `<figure class="wrap dashboard"><figcaption><span>${icon("pulse")}Vitals <span class="dash-meta">/ Simulated workspace</span></span><a href="${base}demo/">Open interactive demo ${icon("out")}</a></figcaption>
 <a class="preview" href="${base}demo/" aria-label="Open the interactive demo with sample data">${["day", "night"].map((mode) => `<picture class="${mode}"><source width="430" height="730" media="(max-width:640px)" srcset="${base}mobile-${mode}.png"><img loading="lazy" src="${base}vitals-${mode}.png" width="1520" height="850" alt="Clinical Vitals with resource traces, agent activity, and open reservations in a simulated workspace"></picture>`).join("")}</a></figure>`;

@@ -6,14 +6,14 @@
 
 Written in Blood.
 
-[Website](https://caayu.github.io/clinical/) · [Try the interactive demo](https://caayu.github.io/clinical/demo/) · [Website documentation](website/README.md)
+[Download Windows x64 (ZIP)](https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip) · [Verify and install](https://caayu.github.io/clinical/install/) · [Website](https://caayu.github.io/clinical/) · [Try the interactive demo](https://caayu.github.io/clinical/demo/) · [Website documentation](website/README.md)
 
 [![Windows CI](https://github.com/Caayu/clinical/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/clinical/actions/workflows/windows.yml)
 ![Blood 0.0.29](https://img.shields.io/badge/Blood-0.0.29-D71935)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-17191D)
 [![MIT license](https://img.shields.io/badge/license-MIT-087F68)](LICENSE)
 
-Clinical is a local Windows application for developers running several AI coding agents at once. See which worktree is changing, which job holds a benchmark lease and what the next session needs to do. It runs without a cloud account.
+Clinical is a local Windows application for developers running several AI coding agents at once. See which worktree is changing, which job holds a benchmark lease and what the next session needs to do. Track input, output and cache usage locally with opt-in imports. It runs without a cloud account.
 
 ![Day Shift showing live operations, telemetry, alerts and leases in a fictional workspace](docs/media/wide.png)
 
