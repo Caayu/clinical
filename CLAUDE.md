@@ -1,5 +1,7 @@
 # Clinical
 
+The owner permanently renamed the GitHub repository to [Caayu/clinical](https://github.com/Caayu/clinical). Use `git@github.com:Caayu/clinical.git` for the official SSH remote. Preserve existing worktree paths and legacy installation contracts.
+
 Follow [AGENTS.md](AGENTS.md), including the public MIT repository, American English, data compatibility, Clinical Engineering themes, privacy and owner-only artistic approval rules. Read [current progress](PROGRESS.md). Check the operation skill and cooperative queue before any measurement. Use only isolated fixtures for testing.
 
 ## Blood community contributions

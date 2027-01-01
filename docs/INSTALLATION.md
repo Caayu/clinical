@@ -24,6 +24,19 @@ $env:CLINICAL_PORT = '47632'
 .\clinical.exe stop
 ```
 
+## Existing Git checkouts
+
+The official repository is [Caayu/clinical](https://github.com/Caayu/clinical). If your checkout points directly to the previous project address, update the remote once from any linked worktree. Git normally shares this setting across all linked worktrees. Keep a fork's own origin and update its upstream remote instead.
+
+```powershell
+git remote -v
+git remote set-url origin git@github.com:Caayu/clinical.git
+git fetch origin
+git remote get-url --push --all origin
+```
+
+If you previously set a separate push URL for the same project, update that URL with `git remote set-url --push origin git@github.com:Caayu/clinical.git`. Leave unrelated push destinations intact. Existing folder names, worktrees, branches, databases and MCP paths can stay in place. A repository rename alone requires no application migration.
+
 ## Build from source
 
 See [development](DEVELOPMENT.md). A full clone needs the baseline history to regenerate comparisons. The portable ZIP already includes the gallery. No package has been published to a registry.

@@ -2,6 +2,7 @@
 
 ## 0.2.0-rc.1 · Owner review
 
+- Moved the official repository to [Caayu/clinical](https://github.com/Caayu/clinical). Existing checkouts can [update their remote](docs/INSTALLATION.md#existing-git-checkouts).
 - Renamed the product Clinical. Added US English UI, CLI, documentation and agent instructions.
 - Added Vitals, Day Shift, Night Shift, system appearance, inspectors, keyboard navigation, timeline markers and relationship views.
 - Added bounded artifact queries, thumbnail windows, text and video previews and side-by-side and slider comparisons.

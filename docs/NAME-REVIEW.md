@@ -14,7 +14,7 @@ Clinical is widely used in healthcare software. Keep developer tooling prominent
 
 ## Existing SSH checkouts
 
-For a checkout that uses SSH and points to the previous GitHub URL, run these commands from the repository root. Linked worktrees normally share the same remote.
+For a checkout that uses SSH and points to the previous GitHub URL, run these commands from the repository root. Linked worktrees normally share the same remote. See [existing Git checkouts](INSTALLATION.md#existing-git-checkouts) for forks, separate push URLs and validation.
 
 ```sh
 git remote set-url origin git@github.com:Caayu/clinical.git

@@ -17,11 +17,18 @@ Clinical is a local Windows application for developers running several AI coding
 
 [Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
 
-All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate.
+All public examples and screen captures use synthetic data. **0.2.0-rc.1** is a review candidate. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
 
 ## Try it privately
 
-Use a full checkout on Windows 11 x64 with Blood 0.0.29, Visual Studio Clang, the Windows SDK, Git and Node.js 24. In PowerShell, run the following from the repository root.
+Use a full checkout on Windows 11 x64 with Blood 0.0.29, Visual Studio Clang, the Windows SDK, Git and Node.js 24. For a fresh checkout, run these commands in PowerShell.
+
+```powershell
+git clone https://github.com/Caayu/clinical.git
+cd clinical
+```
+
+While [PR #2](https://github.com/Caayu/clinical/pull/2) is open, run `git switch feat/conductor-002` to select the review candidate. Then build the app and open the offline demo.
 
 ```powershell
 .\scripts\build.ps1
