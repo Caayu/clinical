@@ -12,6 +12,10 @@ if not exist review\shots\x-performance.png (
   powershell.exe -NoProfile -File ".\scripts\review.ps1"
   if errorlevel 1 goto fail
 )
+if not exist review\usage\1366-day-0.png (
+  node scripts\usage-review.mjs
+  if errorlevel 1 goto fail
+)
 powershell.exe -NoProfile -File ".\scripts\launch.ps1" -Review
 if not errorlevel 1 exit /b 0
 :fail

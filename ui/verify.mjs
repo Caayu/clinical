@@ -38,8 +38,9 @@ try {
       width,
     );
   }
-  for (let i = 1; i < 10; i++) {
+  for (let i = 1; i <= 10; i++) {
     await page.locator("aside button").nth(i).click();
+    if (i === 9) await page.locator(".usage").waitFor();
     await page.waitForTimeout(300);
     console.log(
       await page.locator("h1").textContent(),

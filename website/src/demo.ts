@@ -10,7 +10,7 @@ export function demo(html: string) {
   return {
     script,
     style,
-    html: `<!doctype html><html lang="en-US" data-demo><head>${metadata("demo/", "Interactive demo · Clinical", "Explore a simulated Clinical workspace with sample projects, agent checkpoints, resource reservations, and artifacts.")}
+    html: `<!doctype html><html lang="en-US" data-demo><head>${metadata("demo/", "Interactive demo · Clinical", "Explore a simulated Clinical workspace with sample projects, agent checkpoints, resource reservations, artifacts, and synthetic token usage.")}
  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src data: 'self'; img-src data: 'self'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
  <link rel="preload" as="font" type="font/woff2" href="${base}inter.woff2" crossorigin>
  <script src="${base}theme.js"></script>

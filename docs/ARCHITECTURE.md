@@ -4,6 +4,7 @@ One native Blood executable exposes CLI, HTTP and STDIO interfaces over the same
 
 | Files | Responsibility |
 |---|---|
+| history, adapters, accounting, ledger, analytics, controls, usage | [Usage capture, projection, attribution and diagnostics](USAGE-ARCHITECTURE.md) |
 | main, storage, maintenance | Dispatch, schema migrations, settings, scoped reports, backup and retention |
 | projects, git, operations | Iterative discovery, read-only Git, observations, reports and handoffs |
 | explorer | Bounded artifact windows, folder availability and pool occupancy |

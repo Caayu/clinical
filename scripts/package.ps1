@@ -16,7 +16,8 @@ foreach ($path in (git ls-files -- docs skills examples)) {
     }
 }
 New-Item -ItemType Directory -Force -Path "$target\review\shots" | Out-Null
-Copy-Item -LiteralPath review\index.html,review\demo.html -Destination "$target\review"
+Copy-Item -LiteralPath review\usage -Destination "$target\review" -Recurse
+Copy-Item -LiteralPath review\usage.html,review\index.html,review\demo.html -Destination "$target\review"
 foreach ($size in 1366,1920,2560) {
     foreach ($variant in 'a','b','n') {
         foreach ($screen in 0..9) { Copy-Item -LiteralPath "review\shots\$size-$variant-$screen.png" -Destination "$target\review\shots" }
@@ -48,4 +49,4 @@ Copy-Item -LiteralPath "$blood\LICENSE" -Destination "$notices\blood.txt" -Force
 Copy-Item -LiteralPath "$blood\THIRD-PARTY-NOTICES.md" -Destination $notices -Force
 Copy-Item -LiteralPath ui\src\fonts\OFL.txt -Destination "$notices\openmono.txt"
 if (Get-ChildItem -LiteralPath $target -Recurse -File -Force | Where-Object Name -Match '(\.sqlite|\.db$|\.env|\.log$|\.pfx|\.pem$|\.key$)') { throw 'Unexpected local files.' }
-Compress-Archive -LiteralPath $target -DestinationPath build\Clinical-0.3.0-alpha.1-win-x64.zip -Force
+Compress-Archive -LiteralPath $target -DestinationPath build\Clinical-0.4.0-alpha.1-win-x64.zip -Force

@@ -9,3 +9,7 @@
 - Queue exclusivity applies to cooperating clients of one database. External process policy covers recent Godot and Blender samples. Operating-system isolation and preemption are outside scope. The wrapper can keep renewing a long-running job. Orphan descendants can outlive the monitored child.
 - MCP inventory is passive. STDIO supports a bounded subset of JSON-RPC with no certification across all host clients. Native notifications, advanced billing and cross-machine synchronization remain outside this candidate.
 - Day Shift, Night Shift and automatic appearance are available. Automated checks supplement human accessibility testing. The owner retains artistic approval. See [stability](STABILITY.md) for timed runs. An exhaustive driver matrix, controlled power loss and assistive-technology certification remain open.
+
+## Usage
+
+See [usage boundaries](USAGE-LIMITATIONS.md) for source compatibility, cumulative baselines, local time, estimates, privacy and tested scale.

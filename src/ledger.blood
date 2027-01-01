@@ -1,0 +1,194 @@
+namespace clinical
+
+// Versioned, additive schema. Raw counters and observed dimensions are immutable.
+// Facts and hourly projections can be replaced without destroying the evidence.
+priv fn usage_init() needs {Win} {
+    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_status'")=="1" {
+        // Early review homes already had usage_status before stream peaks were indexed.
+        if sql("SELECT 1 FROM sqlite_master WHERE type='index' AND name='u_peak'")!="1" {
+            exec("CREATE INDEX IF NOT EXISTS u_peak ON usage_raw(stream,total DESC,seq DESC,id DESC) WHERE stream IS NOT NULL")
+        }
+        return
+    }
+    exec("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS usage_status(adapter TEXT,profile TEXT,updated INTEGER,records INTEGER,repeats INTEGER,issues INTEGER,pending INTEGER,PRIMARY KEY(adapter,profile));
+        CREATE TABLE IF NOT EXISTS usage_snapshots(id INTEGER PRIMARY KEY,session TEXT,source TEXT,seen INTEGER,report TEXT);
+        CREATE INDEX IF NOT EXISTS snapshot_session ON usage_snapshots(session,id);
+        CREATE TABLE IF NOT EXISTS usage_dims(id INTEGER PRIMARY KEY, info TEXT UNIQUE);
+        CREATE INDEX IF NOT EXISTS u_dim_session ON usage_dims(info->>'session');
+        CREATE TABLE IF NOT EXISTS usage_raw(
+          id INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, ts INTEGER, seen INTEGER, dim INTEGER, meta TEXT,
+          stream TEXT, seq INTEGER, base INTEGER, inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER);
+        CREATE INDEX IF NOT EXISTS u_stream ON usage_raw(stream,seq,id) WHERE stream IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS u_peak ON usage_raw(stream,total DESC,seq DESC,id DESC) WHERE stream IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS usage_notes(id INTEGER PRIMARY KEY,uid TEXT,source TEXT,reason TEXT,seen INTEGER,occurrences INTEGER DEFAULT 1,UNIQUE(uid,source,reason));
+        CREATE TABLE IF NOT EXISTS usage_links(session TEXT,at INTEGER,project TEXT,operation TEXT,PRIMARY KEY(session,at)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS usage_edits(id INTEGER PRIMARY KEY,event INTEGER,at INTEGER,dim INTEGER,note TEXT);
+        CREATE INDEX IF NOT EXISTS u_edits ON usage_edits(event,id DESC);
+        CREATE TABLE IF NOT EXISTS usage_groups(project TEXT PRIMARY KEY,family TEXT);
+        CREATE TABLE IF NOT EXISTS usage_files(path TEXT,selection TEXT,pos INTEGER,stamp TEXT,context TEXT,errors INTEGER,updated INTEGER,PRIMARY KEY(path,selection)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS usage_rates(provider TEXT,model TEXT,since INTEGER,tier INTEGER,price TEXT,PRIMARY KEY(provider,model,since,tier));
+        CREATE TABLE IF NOT EXISTS usage_facts(id INTEGER PRIMARY KEY,ts INTEGER,dim INTEGER,issue TEXT,inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER,actual TEXT,currency TEXT,estimate REAL,savings REAL,price TEXT);
+        CREATE INDEX IF NOT EXISTS u_recent ON usage_facts(ts,id);
+        CREATE INDEX IF NOT EXISTS u_fdim ON usage_facts(dim,ts);
+        CREATE INDEX IF NOT EXISTS u_problem ON usage_facts(issue) WHERE issue IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS usage_hour(ts INTEGER,dim INTEGER,n INTEGER,known INTEGER,minutes INTEGER,inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER,usd REAL,brl REAL,estimate REAL,savings REAL,issues INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS u_hour_dim ON usage_hour(dim,ts);
+        CREATE TABLE IF NOT EXISTS usage_days AS SELECT * FROM usage_hour WHERE 0;
+        CREATE UNIQUE INDEX IF NOT EXISTS u_days ON usage_days(ts,dim);
+        CREATE TABLE IF NOT EXISTS usage_dirty(ts INTEGER,dim INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
+        CREATE TRIGGER IF NOT EXISTS u_insert AFTER INSERT ON usage_facts BEGIN
+          INSERT INTO usage_dirty VALUES(new.ts/3600*3600,new.dim) ON CONFLICT DO NOTHING;
+        END;
+        CREATE TRIGGER IF NOT EXISTS u_delete AFTER DELETE ON usage_facts BEGIN
+          INSERT INTO usage_dirty VALUES(old.ts/3600*3600,old.dim) ON CONFLICT DO NOTHING;
+        END;
+        CREATE VIEW IF NOT EXISTS usage_v1 AS SELECT id,info->>'workspace' AS workspace,
+          info->>'family' AS family,
+          info->>'project' AS project,
+          info->>'repo' AS repo,
+          info->>'worktree' AS worktree,
+          info->>'branch' AS branch,
+          info->>'operation' AS operation,
+          info->>'task' AS task,
+          info->>'agent' AS agent,
+          info->>'parentAgent' AS parentAgent,
+          info->>'session' AS session,
+          info->>'parentSession' AS parentSession,
+          info->>'client' AS client,
+          info->>'provider' AS provider,
+          info->>'model' AS model,
+          info->>'modelVersion' AS modelVersion,
+          info->>'profile' AS profile,
+          info->>'account' AS account,
+          info->>'effort' AS effort,
+          info->>'source' AS source,
+          info->>'quality' AS quality,
+          info->>'outcome' AS outcome,
+          info->>'kind' AS kind,
+          info->>'attribution' AS attribution,
+          info->>'adapter' AS adapter FROM usage_dims;
+        INSERT OR IGNORE INTO usage_rates VALUES
+          ('OpenAI','gpt-5.4',unixepoch('2027-01-01'),0,'{"input":2.5,"read":0.25,"output":15,"max":272000,"url":"https://developers.openai.com/api/docs/models/gpt-5.4","verified":"2027-01-01","currency":"USD"}'),
+          ('Anthropic','claude-sonnet-4-6',unixepoch('2027-01-01'),0,'{"input":3,"read":0.30,"output":15,"short":3.75,"long":6,"url":"https://platform.claude.com/docs/en/about-claude/pricing","verified":"2027-01-01","currency":"USD"}');
+        INSERT OR IGNORE INTO usage_dirty SELECT ts,dim FROM usage_hour;
+        COMMIT;
+    """)
+    exec("BEGIN IMMEDIATE")
+    usage_calendar()
+    exec("COMMIT")
+}
+
+priv fn usage_fold() needs {Win} {
+    exec("""
+        DELETE FROM usage_hour WHERE (ts,dim) IN (SELECT ts,dim FROM usage_dirty);
+        INSERT INTO usage_hour
+          SELECT b.ts,b.dim,count(*),count(f.total),count(DISTINCT f.ts/60),
+            sum(f.inp),sum(f.outp),sum(f.cr),sum(f.cw),sum(f.reasoning),sum(f.tool),sum(f.total),sum(f.native),sum(f.shortWrite),sum(f.longWrite),
+            sum(CASE currency WHEN 'USD' THEN actual+0.0 END),sum(CASE currency WHEN 'BRL' THEN actual+0.0 END),
+            sum(estimate),sum(savings),count(issue)
+          FROM usage_dirty b CROSS JOIN usage_facts f INDEXED BY u_fdim
+          WHERE f.dim=b.dim AND f.ts>=b.ts AND f.ts<b.ts+3600 GROUP BY b.ts,b.dim;
+    """)
+    usage_calendar()
+}
+
+priv fn usage_calendar() needs {Win} {
+    exec("""
+        CREATE TEMP TABLE IF NOT EXISTS changed_days(ts INTEGER,dim INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
+        INSERT OR IGNORE INTO changed_days SELECT instant(unixepoch(wall(ts),'unixepoch','start of day')),dim FROM usage_dirty;
+        DELETE FROM usage_days WHERE (ts,dim) IN (SELECT ts,dim FROM changed_days);
+        INSERT INTO usage_days SELECT b.ts,b.dim,sum(h.n),sum(h.known),sum(h.minutes),sum(h.inp),sum(h.outp),sum(h.cr),sum(h.cw),sum(h.reasoning),sum(h.tool),sum(h.total),sum(h.native),sum(h.shortWrite),sum(h.longWrite),sum(h.usd),sum(h.brl),sum(h.estimate),sum(h.savings),sum(h.issues)
+          FROM changed_days b CROSS JOIN usage_hour h INDEXED BY u_hour_dim
+          WHERE h.dim=b.dim AND h.ts>=b.ts AND h.ts<instant(unixepoch(wall(b.ts),'unixepoch','+1 day'))
+          GROUP BY b.ts,b.dim;
+        DELETE FROM changed_days;
+        DELETE FROM usage_dirty;
+    """)
+}
+
+// Rollout archives can interleave long runs of earlier observations. Apply a
+// single ordered window per affected thread instead of replaying the tail for
+// each earlier report. The ordinary append path touches only the staged rows.
+priv fn usage_flush_thread() needs {Win} {
+    if sql("""
+        SELECT 1 FROM usage_staged a WHERE EXISTS (
+          SELECT 1 FROM usage_raw b WHERE b.stream=a.stream AND b.seq>a.seq AND b.id<a.id
+        ) LIMIT 1
+    """)=="1" {
+        exec("""
+            CREATE TEMP TABLE IF NOT EXISTS usage_ordered(id INTEGER PRIMARY KEY,previous INTEGER,prior_seq INTEGER);
+            INSERT INTO usage_ordered
+            WITH changed AS (SELECT stream,min(seq) lo FROM usage_staged GROUP BY stream),
+            ordered AS MATERIALIZED (
+              SELECT x.stream,x.id,x.seq,c.lo,lag(x.seq) OVER w prior_seq,max(x.total) OVER w peak
+              FROM changed c CROSS JOIN usage_raw x INDEXED BY u_stream
+              WHERE x.stream IS NOT NULL AND x.stream=c.stream
+              WINDOW w AS (PARTITION BY x.stream ORDER BY x.seq,x.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+            )
+            SELECT o.id,(SELECT p.id FROM usage_raw p INDEXED BY u_peak WHERE p.stream IS NOT NULL AND p.stream=o.stream
+              AND p.total IS o.peak AND (p.seq,p.id)<(o.seq,o.id) ORDER BY p.seq DESC,p.id DESC LIMIT 1),o.prior_seq
+            FROM ordered o WHERE o.seq>=o.lo;
+        """)
+        usage_project("id IN (SELECT id FROM usage_ordered)",[],true)
+        exec("DELETE FROM usage_ordered")
+    } else {
+        usage_project("id IN (SELECT id FROM usage_staged)",[])
+    }
+    exec("DELETE FROM usage_staged")
+}
+
+// Late cumulative readings can change deltas through the next covering high-water mark.
+priv fn usage_project(where_sql:str,params:Vec<str>,ordered:bool=false) needs {Win} {
+    let previous=if ordered {"(SELECT previous FROM usage_ordered WHERE id=x.id)"}
+        else {"(SELECT p.id FROM usage_raw p INDEXED BY u_peak WHERE p.stream IS NOT NULL AND p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id) ORDER BY p.total DESC,p.seq DESC,p.id DESC LIMIT 1)"}
+    let prior=if ordered {"(SELECT prior_seq FROM usage_ordered WHERE id=x.id)"}
+        else {"(SELECT max(p.seq) FROM usage_raw p WHERE p.stream=x.stream AND (p.seq,p.id)<(x.seq,x.id))"}
+    exec("""
+        DELETE FROM usage_facts WHERE id IN (SELECT id FROM usage_raw WHERE $where_sql);
+        INSERT INTO usage_facts
+        WITH source AS MATERIALIZED (
+          SELECT x.*,coalesce((SELECT dim FROM usage_edits WHERE event=x.id ORDER BY id DESC LIMIT 1),x.dim) AS mapped,
+          $previous AS previous,$prior AS prior_seq
+          FROM (SELECT * FROM usage_raw WHERE $where_sql) x
+        ), delta AS (
+          SELECT x.id,x.ts,x.mapped,x.meta,
+            CASE WHEN x.meta->>'kind'='compaction' THEN NULL
+              WHEN x.meta->>'issue' IS NOT NULL THEN x.meta->>'issue'
+              WHEN x.stream IS NOT NULL AND p.id IS NULL AND x.base=0 THEN 'Unknown baseline'
+              WHEN x.stream IS NOT NULL AND cast(x.meta->>'priorSequence' AS INTEGER)>coalesce(x.prior_seq,-1) THEN 'Filtered predecessor'
+              WHEN x.stream IS NOT NULL AND x.prior_seq=x.seq THEN 'Ambiguous sequence'
+              WHEN x.inp<p.inp OR x.outp<p.outp OR x.cr<p.cr OR x.cw<p.cw OR x.reasoning<p.reasoning OR x.tool<p.tool OR x.total<p.total OR x.native<p.native OR x.shortWrite<p.shortWrite OR x.longWrite<p.longWrite THEN 'Counter reset without a new epoch'
+              WHEN x.total IS NULL THEN 'Incomplete semantics'
+              WHEN x.native!=x.total THEN 'Native total mismatch'
+              WHEN x.stream IS NOT NULL AND x.meta->>'actual' IS NOT NULL THEN 'Cumulative charge excluded'
+            END AS reason,
+            CASE WHEN p.id IS NULL THEN x.inp ELSE x.inp-p.inp END AS inp,
+            CASE WHEN p.id IS NULL THEN x.outp ELSE x.outp-p.outp END AS outp,
+            CASE WHEN p.id IS NULL THEN x.cr ELSE x.cr-p.cr END AS cr,
+            CASE WHEN p.id IS NULL THEN x.cw ELSE x.cw-p.cw END AS cw,
+            CASE WHEN p.id IS NULL THEN x.reasoning ELSE x.reasoning-p.reasoning END AS reasoning,
+            CASE WHEN p.id IS NULL THEN x.tool ELSE x.tool-p.tool END AS tool,
+            CASE WHEN p.id IS NULL THEN x.total ELSE x.total-p.total END AS total,
+            CASE WHEN p.id IS NULL THEN x.native ELSE x.native-p.native END AS native,
+            CASE WHEN p.id IS NULL THEN x.shortWrite ELSE x.shortWrite-p.shortWrite END AS shortWrite,
+            CASE WHEN p.id IS NULL THEN x.longWrite ELSE x.longWrite-p.longWrite END AS longWrite
+          FROM source x LEFT JOIN usage_raw p ON p.id=x.previous
+        ), priced AS (
+          SELECT x.*,(SELECT price FROM usage_rates r WHERE r.provider=v.provider AND r.model=v.model AND since<=x.ts AND tier<=x.inp ORDER BY since DESC,tier DESC LIMIT 1) AS rate
+          FROM delta x JOIN usage_v1 v ON v.id=x.mapped
+        ), safe AS (
+          SELECT *,reason IS NULL OR reason IN ('Native total mismatch','Incomplete semantics','Cumulative charge excluded') AS ok FROM priced
+        )
+        SELECT id,ts,mapped,reason,
+          iif(ok,inp,NULL),iif(ok,outp,NULL),iif(ok,cr,NULL),iif(ok,cw,NULL),iif(ok,reasoning,NULL),iif(ok,tool,NULL),iif(ok,total,NULL),iif(ok,native,NULL),iif(ok,shortWrite,NULL),iif(ok,longWrite,NULL),
+          CASE WHEN ok AND meta->>'kind' IS NOT 'cumulative' AND meta->>'kind' IS NOT 'thread' THEN meta->>'actual' END,meta->>'currency',
+          CASE WHEN ok AND total IS NOT NULL AND rate IS NOT NULL AND inp<=coalesce(rate->>'max',inp)
+             AND (cr IS NOT NULL OR rate->>'read'=rate->>'input')
+             AND (coalesce(cw,0)=0 OR (cw=coalesce(shortWrite,0)+coalesce(longWrite,0) AND rate->>'short' IS NOT NULL AND rate->>'long' IS NOT NULL))
+            THEN ((inp-coalesce(cr,0)-coalesce(cw,0))*(rate->>'input')+coalesce(cr,0)*(rate->>'read')+outp*(rate->>'output')+
+            coalesce(shortWrite*(rate->>'short'),0)+coalesce(longWrite*(rate->>'long'),0))/1000000.0 END,
+          CASE WHEN ok THEN cr*((rate->>'input')-(rate->>'read'))/1000000.0 END,rate FROM safe;
+    """,params)
+}

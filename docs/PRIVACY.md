@@ -8,7 +8,7 @@ Clinical stores its database, WAL, local reports and optional backups on the use
 | Windows | Executable basename, parent and process identity, timestamps, system metrics and available usage | Set processGpu to 0 for process GPU opt-out. Quiet mode suspends observation |
 | Agent | Only explicitly supplied registry fields, checks and checkpoints | Default MCP is read-only. Use a distinct trusted launcher for writes |
 | Optional hooks | Selected lifecycle fields from bounded standard input | No automatic installation. Remove the two handlers to stop |
-| Usage | Cumulative totals, caller-specified source and optional reported cost | Disabled by default. No subscription estimates |
+| Usage | [Selected usage metadata](USAGE-PRIVACY.md), provenance, reported charges and optional pricing | Disabled by default. Preview and confirm each history source |
 | MCP configuration | Selected server names, executable basenames, transport and local availability | Passive inspection only |
 
 Clinical does not read agent conversations, cookies or OAuth stores for attribution. It does not log full process arguments or use remote telemetry services. The optional hooks discard the raw envelope. A trusted agent can still put a secret in a text field. Keep declarations short and sanitized. Store the home on a private disk with appropriate access controls. Anyone with local access to the database can read the information. No application-level encryption is promised.

@@ -25,6 +25,7 @@ static DWORD WINAPI read_page(void *ctx){
     char path[17000];
     if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,database,-1,path,sizeof(path),NULL,NULL))goto done;
     if(sqlite3_open_v2(path,&reader,SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK)goto done;
+    if(!install_clock(reader))goto done;
     sqlite3_busy_timeout(reader,300);
     sqlite3_exec(reader,"PRAGMA trusted_schema=OFF",NULL,NULL,NULL);
     sqlite3_progress_handler(reader,20000,interrupted,j);

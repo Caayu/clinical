@@ -71,7 +71,7 @@ emit(
   layout(
     "",
     "Clinical · Monitor the pulse of your development",
-    hero() + workspace + collision + handoff + engineering + performance + install,
+    hero() + workspace + `<section class="wrap chapter split" id="usage"><div><h2>Where did the tokens go?</h2><p>Compare input, output and cache reads by day, project or agent. Open a session to see what each source reported.</p><a class="link" href="${base}demo/">Explore Usage with sample data →</a></div><div><h3>Collection is opt-in</h3><p>Preview compatible Claude Code, Codex and Gemini CLI records locally. Check coverage and resolve overlapping reports before comparing totals. Estimated API costs are separate from actual charges.</p><a class="link" href="${base}docs/">Read the usage guides →</a></div></section>` + collision + handoff + engineering + performance + install,
   ),
 );
 emit(
@@ -81,7 +81,7 @@ emit(
     "Get Clinical · Windows installation",
     setup,
     "",
-    "Build Clinical from source on Windows 11 x64, run the CLI, and configure local MCP clients.",
+    "Download Clinical for Windows 11 x64 or build from source, run the CLI, and configure local MCP clients.",
   ),
 );
 emit(

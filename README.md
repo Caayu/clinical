@@ -6,20 +6,30 @@
 
 Written in Blood.
 
-[Website](https://caayu.github.io/clinical/) · [Try the interactive demo](https://caayu.github.io/clinical/demo/) · [Website documentation](website/README.md)
+[Download Windows x64 (ZIP)](https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip) · [Verify and install](https://caayu.github.io/clinical/install/) · [Website](https://caayu.github.io/clinical/) · [Try the interactive demo](https://caayu.github.io/clinical/demo/) · [Website documentation](website/README.md)
 
 [![Windows CI](https://github.com/Caayu/clinical/actions/workflows/windows.yml/badge.svg)](https://github.com/Caayu/clinical/actions/workflows/windows.yml)
 ![Blood 0.0.29](https://img.shields.io/badge/Blood-0.0.29-D71935)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-17191D)
 [![MIT license](https://img.shields.io/badge/license-MIT-087F68)](LICENSE)
 
-Clinical is a local Windows application for developers running several AI coding agents at once. See which worktree is changing, which job holds a benchmark lease and what the next session needs to do. It runs without a cloud account.
+Clinical is a local Windows application for developers running several AI coding agents at once. See which worktree is changing, which job holds a benchmark lease and what the next session needs to do. Track input, output and cache usage locally with opt-in imports. It runs without a cloud account.
 
 ![Day Shift showing live operations, telemetry, alerts and leases in a fictional workspace](docs/media/wide.png)
 
 [Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
 
-All public examples and screen captures use synthetic data. **0.3.0-alpha.1** is a Windows review build. The Wave C mark remains provisional. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
+All public examples and screen captures use synthetic data. **0.4.0-alpha.1** is a Windows review build. The Wave C mark remains provisional. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
+
+## Explore local AI usage
+
+![Usage in the synthetic workspace with a daily breakdown, hourly activity and project rankings](docs/media/usage.png)
+
+[Watch the silent walkthrough](docs/media/usage.webm) · [Night Shift calendar](docs/media/usage-calendar.png) · [Usage guide](docs/USAGE.md)
+
+Press **Alt+U** to inspect projects, operations, agents, models and individual usage events. Preview retained Claude Code, Codex and Gemini CLI metadata locally with **clinical usage import --preview**. Collection starts disabled. Stable IDs, dated links and cumulative deltas keep estimates, reported charges and uncertain attribution visible. Check [supported shapes](docs/USAGE-ADAPTERS.md), [privacy controls](docs/USAGE-PRIVACY.md) and [known limits](docs/USAGE-LIMITATIONS.md) before opting in.
+
+The [synthetic 10-million-event benchmark](docs/USAGE-PERFORMANCE.md) measured 13.45 ms at P95 for project totals and 30.86 ms for the current month. The monthly query missed its target.
 
 ## Try it privately
 
@@ -38,7 +48,7 @@ node scripts/demo.mjs
 Start-Process .\review\demo.html
 ```
 
-The offline demo has no connection to the local server. Reload to reset it. To compare Clinical 0.2 with this candidate, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the private dashboard and the gallery in separate tabs.
+The offline demo has no connection to the local server. Reload to reset it. For the earlier 0.2 and 0.3 comparisons, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the isolated dashboard, Usage and its review gallery in separate tabs.
 
 ## Quick start with your own projects
 

@@ -181,6 +181,9 @@ try {
   await p.locator(".architecture summary").nth(2).click();
   assert(await p.locator(".architecture details").nth(2).locator("p").isVisible());
   await ready(p, root + "install/");
+  assert.equal(await p.locator('a[href="https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip"]').count(), 1);
+  assert.equal(await p.locator('a[href="https://github.com/Caayu/clinical/releases/download/v0.4.0-alpha.1/Clinical-0.4.0-alpha.1-win-x64.zip.sha256"]').count(), 1);
+  assert.match(await p.locator("main").innerText(), /Get-FileHash/);
   await p.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (text) => (window.copied = text) },
@@ -206,8 +209,14 @@ try {
   await p.keyboard.press("Escape");
   await p.getByRole("button", { name: "Reserve", exact: true }).click();
   await p.getByText("Confirm", { exact: true }).click();
-  for (let i = 1; i <= 9; i++) {
+  for (let i = 1; i <= 10; i++) {
     await p.locator("aside button").nth(i).click();
+    if (i === 9) {
+      await p.locator(".usage .u-hit").first().waitFor();
+      const views = p.getByRole("navigation", { name: "Usage views" });
+      await views.getByRole("button", { name: "Calendar", exact: true }).click();
+      await views.getByRole("button", { name: "Overview", exact: true }).click();
+    }
     if (i === 3) {
       await p.locator(".timeline button").first().click();
       await p.locator("dialog").waitFor();

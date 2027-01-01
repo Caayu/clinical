@@ -19,3 +19,5 @@ dist/
 *.tsbuildinfo
 /review/shots/
 /review/demo.html
+
+/review/usage/

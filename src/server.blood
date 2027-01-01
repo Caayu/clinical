@@ -22,7 +22,11 @@ priv fn configure(key: str,value: str) -> str needs { Win } {
         _ => false,
     }
     if !ok {return error_json("Invalid setting")}
-    exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
+    if key=="usage" && value=="0" {
+        exec("BEGIN IMMEDIATE; DELETE FROM settings WHERE key='usageFollow'; INSERT OR REPLACE INTO settings VALUES('usage','0'); COMMIT")
+    } else {
+        exec("INSERT OR REPLACE INTO settings VALUES(?1,?2)",[key.clone(),value.clone()])
+    }
     config()
 }
 priv fn dashboard() -> str needs { Win,std.sys.Env } {
@@ -39,6 +43,9 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
     match path {
         "/api/folder" | "/api/preview" => artifact_action(field(body,"path"),path=="/api/preview"),
+        "/api/usage-edit" => usage_edit(body),
+        "/api/usage-policy" => usage_policy("policy",body),
+        "/api/usage" => usage_query(field(body,"view"),body,true),
         "/api/catalog" => catalog(body),
         "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),
         "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
@@ -88,7 +95,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.svg" => send("200 OK","image/svg+xml",std.sys.Fs.read_text("ui/dist/app.svg") ?? ""),
             "/app.css" => send("200 OK","text/css",css),
-            "/candidate" => send("200 OK","text/plain","clinical-003"),
+            "/candidate" => send("200 OK","text/plain","clinical-004"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }

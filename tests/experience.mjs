@@ -24,7 +24,7 @@ try{
   console.log(width,'first + 4 navigations ms',samples.map(Math.round))
  }
  for(const i of [1,2,3,4,5,6,7,8]){
-  await page.locator('aside button').nth(i).click()
+  await page.locator('aside button').nth(i===9?10:i).click()
   await page.waitForTimeout(i===7?700:150)
   const target=page.locator('tbody tr,button.lane,.tile>button').first()
   if(await target.count()){

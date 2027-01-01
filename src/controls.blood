@@ -1,0 +1,82 @@
+namespace clinical
+
+priv fn usage_edit(body:str) -> str needs {Win} {
+    let event=num(field(body,"id"))
+    if event==0 || field(body,"note").trim()=="" || body.len()>4096 {return error_json("Event ID and audit reason required")}
+    exec("BEGIN IMMEDIATE")
+    let data=sql("""
+        SELECT json_set(d.info,'$.project',nullif(?2->>'project',''),'$.operation',nullif(?2->>'operation',''),
+         '$.family',nullif(?2->>'family',''),'$.attribution','Manual')
+        FROM usage_facts f JOIN usage_dims d ON d.id=f.dim WHERE f.id=?1
+    """,["$event",body.clone()])
+    if data=="" {exec("ROLLBACK");return error_json("Unknown event")}
+    exec("""
+        INSERT INTO usage_dims(info) VALUES(?1) ON CONFLICT DO NOTHING;
+        INSERT INTO usage_edits(event,at,dim,note) SELECT ?2,unixepoch(),id,?3 FROM usage_dims WHERE info=?1
+    """,[data.clone(),"$event",field(body,"note")])
+    usage_project("id=?1",["$event"])
+    usage_fold()
+    exec("COMMIT")
+    r#"{"updated":true}"#
+}
+
+priv fn usage_policy(name:str,body:str) -> str needs {Win} {
+    if body.len()>4096 || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return error_json("Invalid policy")}
+    if name=="group" {
+        if field(body,"project")=="" {return error_json("Project required")}
+        exec("""
+            BEGIN IMMEDIATE;
+            INSERT OR REPLACE INTO usage_groups VALUES(?1,?2);
+            INSERT OR IGNORE INTO usage_dims(info) SELECT json_set(info,'$.family',?2) FROM usage_dims WHERE info->>'project'=?1;
+            UPDATE usage_facts SET dim=(SELECT b.id FROM usage_dims a JOIN usage_dims b ON b.info=json_set(a.info,'$.family',?2) WHERE a.id=usage_facts.dim)
+            WHERE dim IN (SELECT id FROM usage_dims WHERE info->>'project'=?1);
+            INSERT INTO usage_edits(event,at,dim,note)
+              SELECT f.id,unixepoch(),f.dim,'Project family assignment' FROM usage_facts f JOIN usage_dims d ON d.id=f.dim WHERE d.info->>'project'=?1;
+            DELETE FROM usage_days; DELETE FROM usage_hour;
+            INSERT OR IGNORE INTO usage_dirty SELECT ts/3600*3600,dim FROM usage_facts;
+        """,[field(body,"project"),field(body,"family")])
+        usage_fold()
+        exec("COMMIT")
+    } else if name=="rate" {
+        if sql("""
+          SELECT 1 WHERE ?1->>'provider'!='' AND ?1->>'model'!='' AND ?1->>'currency'='USD' AND ?1->>'url' LIKE 'https://%'
+          AND date(?1->>'verified') IS NOT NULL AND unixepoch(?1->>'since') IS NOT NULL
+          AND json_type(?1,'$.input') IN ('integer','real') AND json_type(?1,'$.output') IN ('integer','real') AND json_type(?1,'$.read') IN ('integer','real')
+          AND NOT EXISTS(SELECT 1 FROM json_each(?1) WHERE key IN ('input','read','output','short','long','max','tier') AND (type NOT IN ('real','integer') OR value<0))
+        """,[body.clone()])!="1" {return error_json("Rate needs a model, nonnegative USD rates, dates and source URL")}
+        let inserted=sql("""
+          INSERT OR IGNORE INTO usage_rates SELECT ?1->>'provider',?1->>'model',unixepoch(?1->>'since'),coalesce(?1->>'tier',0),
+          (SELECT json_group_object(key,value) FROM json_each(?1) WHERE key IN ('input','read','output','short','long','currency','max','verified','url','since','tier')) RETURNING 1
+        """,[body.clone()])
+        if inserted!="1" {return error_json("Version exists. Use a new effective date.")}
+    } else {
+        if sql("""
+          SELECT 1 WHERE json_type(?1)='object' AND NOT EXISTS(
+           SELECT 1 FROM json_each(?1) WHERE CASE
+           WHEN key IN ('project','operation','subscription','fxSource','fxDate') THEN type!='text' OR length(value)>300
+           WHEN key='currency' THEN value NOT IN ('USD','BRL')
+           WHEN key IN ('daily','weekly','monthly','projectLimit','operationLimit','estimate','spike','repeat','cache','output','retry','offline','cooldown','monthlyFee','fx') THEN type NOT IN ('integer','real') OR value<0
+           ELSE 1 END)
+           AND (?1->>'fx' IS NULL OR (?1->>'fxSource'!='' AND date(?1->>'fxDate') IS NOT NULL))
+           AND (?1->>'monthlyFee' IS NULL OR ?1->>'currency' IN ('USD','BRL'))
+        """,[body.clone()])!="1" {return error_json("Invalid thresholds, subscription or conversion provenance")}
+        cache("usagePolicy",body)
+    }
+    r#"{"saved":true}"#
+}
+
+priv fn usage_csv(rows:str) -> str needs {Win} {
+    let keys="id ts provider client profile model agent session project operation input output read write reasoning tool tokens native actual currency estimate issue metric metricTokens"
+    let lines:Vec<str>=[keys.replace(" ",",")]
+    for item in std.json.decode<Vec<str>>(sql("SELECT json_group_array(value||'') FROM json_each(?1)",[rows.clone()])) ?? [] {
+        let values:Vec<str>=[]
+        for key in keys.split(" ") {
+            let value=sql("SELECT coalesce(?1->>?2,(?1->'info')->>?2,'')",[item.clone(),key.clone()])
+            let v=value.trim()
+            let prefix=if v.starts_with("=") || v.starts_with("+") || v.starts_with("-") || v.starts_with("@") || value.starts_with("\t") || value.starts_with("\r") {"'"} else {""}
+            values.push("\"$prefix${value.replace("\"","\"\"")}\"")
+        }
+        lines.push(std.text.join(values,","))
+    }
+    std.text.join(lines,"\r\n")
+}

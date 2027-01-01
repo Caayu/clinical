@@ -26,7 +26,7 @@ export async function stage(browser,[width,height],legacy=false,options={}){
   await page.evaluate(()=>document.fonts.ready)
   await page.locator('.demo').waitFor({state:'attached'})
  }
- async function visit(i){await page.locator('aside button').nth(i).click();await page.waitForTimeout(i===7?500:150);check()}
+ async function visit(i){await page.locator('aside button').nth(!legacy&&i===9?10:i).click();await page.waitForTimeout(i===7?500:150);check()}
  function check(){assert.deepEqual(issues,[])}
  await load()
  return {page,load,visit,check}

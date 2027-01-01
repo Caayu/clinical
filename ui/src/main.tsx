@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   PanelsTopLeft,
+  ChartNoAxesCombined,
   Boxes,
   Folder,
   GitFork,
@@ -34,6 +35,7 @@ import mark from "./mark.svg";
 import "./style.css";
 import "./clinical.css";
 import { ShiftPicker } from "./Shift";
+import { Usage } from "./usage/Usage";
 function SettingsView() {
   const { config: c, save } = useDesk();
   return c ? (
@@ -174,6 +176,7 @@ const pages = [
   Artifacts,
   Servers,
   SettingsView,
+  Usage,
 ];
 const icons = [
   PanelsTopLeft,
@@ -186,6 +189,7 @@ const icons = [
   Boxes,
   Workflow,
   Settings,
+  ChartNoAxesCombined,
 ];
 function App() {
   const d = useController(),
@@ -234,7 +238,9 @@ function App() {
     return (
       <button
         key={i}
-        title={titles[i] + " · Alt+" + ((i + 1) % 10)}
+        title={
+          i === 10 ? "Usage · Alt+U" : titles[i] + " · Alt+" + ((i + 1) % 10)
+        }
         aria-current={p === i ? "page" : undefined}
         onClick={() => {
           go(i);
@@ -260,6 +266,7 @@ function App() {
           {[1, 2, 3, 4].map(nav)}
           <h4>Infrastructure</h4>
           {[5, 6, 7, 8].map(nav)}
+          {nav(10)}
         </nav>
         <div className="bottom">
           {nav(9)}
@@ -353,9 +360,11 @@ function App() {
                   ? "INVESTIGATION"
                   : p === 0
                     ? "SYSTEM MONITOR"
-                    : p < 5
-                      ? "WORKSPACE"
-                      : "INFRASTRUCTURE"}{" "}
+                    : p === 10
+                      ? "TOKEN INTELLIGENCE"
+                      : p < 5
+                        ? "WORKSPACE"
+                        : "INFRASTRUCTURE"}{" "}
                 <span>
                   · {live.history[0] ? clock(live.history[0].at) : "—"}
                 </span>
@@ -363,6 +372,12 @@ function App() {
               <h1 tabIndex={-1}>{full ? nameOf(full) : titles[p]}</h1>
             </div>
             <div className="actions">
+              {p === 10 && (
+                <span className="usage-clock">
+                  {Intl.DateTimeFormat().resolvedOptions().timeZone} · Local
+                  time
+                </span>
+              )}
               {full ? (
                 <button onClick={d.back}>
                   <ArrowLeft />

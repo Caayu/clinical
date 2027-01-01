@@ -1,0 +1,80 @@
+namespace clinical
+
+// Version 1 receives one bounded record. SQLite projects a fixed allowlist in
+// memory. Raw envelopes never enter a table, a diagnostic or an exception.
+priv fn usage_adapter(adapter:str,line:str,ctx:str,profile:str) -> str needs {Win} {
+    if sql("SELECT json_valid(?1)",[line.clone()])!="1" {return "malformed"}
+    let projection=match adapter {
+        "claude" => """
+            SELECT CASE
+             WHEN ?1->>'type'='system' AND ?1->>'subtype'='compact_boundary' THEN
+                json_object('event',?1->>'uuid','session',?1->>'sessionId','timestamp',?1->>'timestamp','kind','compaction','provider','Anthropic')
+             WHEN ?1->>'type'='assistant' AND json_type(?1,'$.message.usage')='object' THEN
+              json_object('provider','Anthropic','client','Claude Code','session',?1->>'sessionId','agent',coalesce(?1->>'agentId',?1->>'sessionId'),
+                'parentSession',?1->>'parentSessionId','request',coalesce(?1->>'requestId',?1->>'$.message.id'),'event',?1->>'$.message.id',
+                'model',?1->>'$.message.model','timestamp',?1->>'timestamp','worktree',?1->>'cwd','branch',?1->>'gitBranch',
+                'semantics','exclusive','input',u->>'input_tokens','output',u->>'output_tokens','read',u->>'cache_read_input_tokens',
+                'write',u->>'cache_creation_input_tokens','shortWrite',u->>'$.cache_creation.ephemeral_5m_input_tokens',
+                'longWrite',u->>'$.cache_creation.ephemeral_1h_input_tokens') END FROM (SELECT ?1->'$.message.usage' u)
+        """,
+        "codex" => """
+            SELECT CASE
+            WHEN ?1->>'type'='session_meta' THEN json_object('header','1','session',p->>'id','worktree',p->>'cwd','parentSession',p->>'$.source.subagent.thread_spawn.parent_thread_id')
+            WHEN ?1->>'type'='turn_context' THEN json_object('header','1','model',p->>'model','turn',p->>'turn_id','effort',p->>'effort','worktree',p->>'cwd','branch',p->>'$.git.branch')
+            WHEN ?1->>'type'='compacted' THEN json_object('event',(?2->>'session')||':compact:'||t,'timestamp',t,'kind','compaction','provider','OpenAI')
+            WHEN ?1->>'type'='event_msg' AND p->>'type'='token_count' AND json_type(u)='object' THEN
+              json_object('provider','OpenAI','client','Codex','agent',?2->>'session','timestamp',t,'sequence',cast(unixepoch(t,'subsec')*1000 AS INTEGER),
+                'event',(?2->>'session')||':'||t||':'||(u->>'total_tokens'),'kind','thread','baseline','zero','semantics','inclusive',
+                'input',u->>'input_tokens','output',u->>'output_tokens','read',u->>'cached_input_tokens','write',u->>'cache_write_input_tokens','reasoning',u->>'reasoning_output_tokens',
+                'native',u->>'total_tokens','context',p->>'$.info.last_token_usage.total_tokens','contextLimit',p->>'$.info.model_context_window')
+            END FROM (SELECT ?1->'payload' p,?1->'$.payload.info.total_token_usage' u,?1->>'timestamp' t)
+        """,
+        "gemini" => """
+            SELECT CASE WHEN ?1->>'type'='gemini' AND json_type(u)='object' THEN
+              json_object('provider','Google','client','Gemini CLI','session',?2->>'session','event',?1->>'id',
+                'timestamp',?1->>'timestamp','model',?1->>'model','input',u->>'input','output',u->>'output','reasoning',u->>'thoughts',
+                'read',u->>'cached','tool',u->>'tool','native',u->>'total','semantics','native')
+            END FROM (SELECT ?1->'tokens' u)
+        """,
+        "openai" | "openrouter" | "lmstudio" => """
+            SELECT json_object('provider',?3,'client',?3,'timestamp',coalesce(?1->>'timestamp',?1->>'created',?1->>'created_at'),
+                'session',?1->>'session','request',?1->>'id','model',?1->>'model','semantics','inclusive',
+                'input',coalesce(u->>'input_tokens',u->>'prompt_tokens'),'read',coalesce(u->>'$.input_tokens_details.cached_tokens',u->>'$.prompt_tokens_details.cached_tokens'),
+                'output',coalesce(u->>'output_tokens',u->>'completion_tokens'),'native',u->>'total_tokens',
+                'reasoning',coalesce(u->>'$.output_tokens_details.reasoning_tokens',u->>'$.completion_tokens_details.reasoning_tokens'))
+             FROM (SELECT ?1->'usage' u) WHERE json_type(u)='object'
+        """,
+        "anthropic" => """
+            SELECT json_object('provider','Anthropic','client','Messages API','request',coalesce(?1->>'requestId',?1->>'id'),'timestamp',?1->>'timestamp',
+             'model',?1->>'model','semantics','exclusive','input',u->>'input_tokens','output',u->>'output_tokens',
+             'read',u->>'cache_read_input_tokens','write',u->>'cache_creation_input_tokens')
+            FROM (SELECT ?1->'usage' u) WHERE json_type(u)='object'
+        """,
+        "gemini-api" => """
+            SELECT json_object('provider','Google','client','Gemini API','request',?1->>'responseId','timestamp',coalesce(?1->>'timestamp',?1->>'createTime'),
+             'model',?1->>'modelVersion','semantics','native','input',u->>'promptTokenCount','output',u->>'candidatesTokenCount',
+             'read',u->>'cachedContentTokenCount','reasoning',u->>'thoughtsTokenCount','tool',u->>'toolUsePromptTokenCount','native',u->>'totalTokenCount')
+            FROM (SELECT ?1->'usageMetadata' u) WHERE json_type(u)='object'
+        """,
+        "ollama" => """
+            SELECT json_object('provider','Ollama','client','Ollama','event',?1->>'event','timestamp',?1->>'created_at','session',?1->>'session',
+              'model',?1->>'model','input',?1->>'prompt_eval_count','output',?1->>'eval_count','semantics','inclusive') WHERE ?1->>'done'=1
+        """,
+        "otel" => """
+            SELECT json_object('provider',a->>'$."gen_ai.provider.name"','request',a->>'$."gen_ai.response.id"','event',?1->>'spanId',
+              'model',a->>'$."gen_ai.response.model"','timestamp',?1->>'timestamp','semantics','inclusive',
+              'input',a->>'$."gen_ai.usage.input_tokens"','output',a->>'$."gen_ai.usage.output_tokens"',
+              'read',a->>'$."gen_ai.usage.cache_read.input_tokens"','reasoning',a->>'$."gen_ai.usage.reasoning.output_tokens"')
+            FROM (SELECT ?1->'attributes' a) WHERE json_type(a)='object'
+        """,
+        "generic" => return line.clone(),
+        _ => return "unsupported",
+    }
+    let name=match adapter {"openai"=>"OpenAI","openrouter"=>"OpenRouter",_=>"LM Studio"}
+    let data=sql(projection,[line.clone(),ctx.clone(),name.clone()])
+    if data=="" {return ""}
+    if field(data,"header")=="1" {return data}
+    sql("""
+        SELECT json_patch(json_patch(json_remove(?1,'$.header'),?2),json_object('profile',?3,'adapter',?4||'/1','source',?4,'quality','Observed'))
+    """,[ctx.clone(),data.clone(),profile.clone(),adapter.clone()])
+}
