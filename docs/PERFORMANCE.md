@@ -109,4 +109,4 @@ Use a disposable review copy or synthetic fixture. From a normal checkout with a
 
 `node scripts/count.mjs` counts UTF-8 bytes after CRLF normalization and nonblank lines in tracked code. It excludes documentation, media, dependency lockfiles, installed dependencies and generated output. It counts checked-in tests, scripts and review HTML separately from the backend. There is no GitHub Linguist override.
 
-Blood accounts for 100,625 bytes out of 121,097 backend bytes, **83.1%** by bytes and **77.8%** by nonblank lines. With UI source the shares are 32.5% and 18.4%. Across all counted first-party files they are 24.5% and 15.3%. By byte share the language groups are TypeScript 35.34%, Blood 24.47%, JavaScript 21.95%, CSS 8.35%, C 4.98%, PowerShell 2.58%, HTML 2.08% and Batch 0.24%.
+Blood accounts for 100,625 bytes out of 121,097 backend bytes, **83.1%** by bytes and **77.8%** by nonblank lines. With UI source the shares are 32.5% and 18.4%. Across all counted first-party files they are 24.3% and 15.2%. By byte share the language groups are TypeScript 35.07%, Blood 24.29%, JavaScript 22.54%, CSS 8.29%, C 4.94%, PowerShell 2.56%, HTML 2.07% and Batch 0.24%.
