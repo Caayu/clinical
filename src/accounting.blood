@@ -45,6 +45,14 @@ priv fn usage_put(body:str) -> str needs {Win} {
     if field(body,"phase")=="partial" {usage_note(key,source,"Streaming fragment");return "partial"}
     let time=sql("SELECT unixepoch(?1->>'timestamp','auto')",[body.clone()])
     if time=="" || time.starts_with("-") {usage_note(key,source,"Missing timestamp");return "undated"}
+    if sid!="" && sql("""
+      SELECT 1 FROM usage_dims d WHERE d.info->>'session'=?1 AND
+        ((d.info->>'kind' IN ('cumulative','thread'))!=?2+0) AND d.info->>'kind'!='compaction'
+        AND EXISTS(SELECT 1 FROM usage_facts f WHERE f.dim=d.id) LIMIT 1
+    """,[sid.clone(),if cumulative {"1"} else {"0"}])=="1" && kind!="compaction" {
+        usage_note(key,source,"Overlapping scope")
+        return "conflict"
+    }
     let old=sql("SELECT meta FROM usage_raw WHERE uid=?1",[key.clone()])
     if old!="" {
         let diff=sql("""
@@ -102,12 +110,12 @@ priv fn usage_put(body:str) -> str needs {Win} {
           cast(?1->>'native' as integer) AS native,
           cast(?1->>'shortWrite' as integer) AS shortWrite,
           cast(?1->>'longWrite' as integer) AS longWrite),
-        totals AS (SELECT *, CASE ?1->>'semantics' WHEN 'exclusive' THEN inp+cr+cw WHEN 'inclusive' THEN inp END AS input_all FROM counters),
+        totals AS (SELECT *, CASE ?1->>'semantics' WHEN 'exclusive' THEN inp+cr+cw WHEN 'inclusive' THEN inp WHEN 'native' THEN inp END AS input_all FROM counters),
         facts AS (SELECT *,CASE ?1->>'semantics' WHEN 'total' THEN total WHEN 'native' THEN native ELSE input_all+outp END AS physical FROM totals)
         INSERT INTO usage_raw(uid,ts,seen,dim,meta,stream,seq,base,inp,outp,cr,cw,reasoning,tool,total,native,shortWrite,longWrite)
           SELECT ?2,?3,unixepoch(),(SELECT id FROM usage_dims WHERE info=?4),
           json_patch(?1,json_object('issue',CASE WHEN ?5!='' THEN ?5
-            WHEN input_all<coalesce(cr,0)+coalesce(cw,0) OR reasoning>outp OR (cw IS NOT NULL AND cw<coalesce(shortWrite,0)+coalesce(longWrite,0)) THEN 'Inconsistent subset'
+            WHEN input_all<coalesce(cr,0)+coalesce(cw,0) OR (reasoning>outp AND ?1->>'semantics'!='native') OR (cw IS NOT NULL AND cw<coalesce(shortWrite,0)+coalesce(longWrite,0)) THEN 'Inconsistent subset'
             WHEN ?1->>'kind'='aggregate' OR ?1->>'phase'='ambiguous' THEN 'Overlapping scope'
             END)),CASE WHEN ?6='1' THEN json_array(?1->>'provider',?1->>'profile',?1->>'session',?1->>'scope',?1->>'epoch') END,
           ?1->>'sequence',coalesce(?1->>'baseline'='zero',0),
@@ -126,8 +134,8 @@ priv fn usage_ingest(body:str,owner:str) -> str needs {Win} {
     let payload=body.clone()
     if owner!="" {
         payload=sql("""
-            SELECT json_patch(?1,json_object('agent',s.owner,'source','MCP','client',p.client,'provider',p.provider,
-             'account',s.owner,'profile',s.owner,'adapter','mcp/1','quality','Declared','project',NULL,'operation',NULL))
+            SELECT json_patch(json_remove(?1,'$.limit','$.budget'),json_object('agent',s.owner,'source','MCP','client',p.client,'provider',p.provider,
+             'account',NULL,'profile',coalesce(?1->>'profile','default'),'adapter','mcp/1','quality','Declared','project',NULL,'operation',NULL))
              FROM sessions s JOIN providers p USING(owner) WHERE s.session=?1->>'session' AND s.owner=?2
         """,[body.clone(),owner.clone()])
         if payload=="" {exec("ROLLBACK");return error_json("Unknown session or different owner")}

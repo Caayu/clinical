@@ -10,7 +10,7 @@ const transport=new StdioClientTransport({command:resolve(process.argv[2]||'clin
 try{
  await client.connect(transport)
  const {tools}=await client.listTools()
- assert.equal(tools.length,27)
+ assert.equal(tools.length,43)
  const session='sdk-session'
  for(const [method,args] of [['start_session',{provider:'SDK'}],['heartbeat',{}],['update_activity',{event:'e1',state:'running'}],['complete_session',{}],['get_session',{}]]){
   const result=await client.callTool({name:'clinical_'+method,arguments:{session,...args}})

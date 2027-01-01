@@ -9,6 +9,27 @@ priv fn usage_cli(a:Vec<str>) -> u8 needs {Win,std.sys.Host} {
         if field(answer,"error")!="" {return 2}
         return 0
     }
+    if "rate group policy assign".split(" ").contains(view) {
+        let data=std.sys.Fs.read_text(at(a,2)) ?? ""
+        let res=if view=="assign" {usage_edit(data)} else {usage_policy(view,data)}
+        output(res)
+        if field(res,"error")!="" {return 2}
+        return 0
+    }
+    if view=="purge" {
+        if at(a,2)!="--confirm" {return 2}
+        exec("""
+            BEGIN IMMEDIATE;
+            DELETE FROM usage_raw; DELETE FROM usage_facts; DELETE FROM usage_dims;
+            DELETE FROM usage_edits; DELETE FROM usage_groups; DELETE FROM usage_notes;
+            DELETE FROM usage_files; DELETE FROM usage_links; DELETE FROM usage_hour;
+            DELETE FROM usage_days; DELETE FROM usage_dirty; DELETE FROM cache WHERE key IN ('usagePolicy','usagePreview');
+            UPDATE sessions SET usage=NULL,usage_at=NULL;
+            COMMIT;
+        """)
+        output("Usage data cleared. Existing backups are unchanged.")
+        return 0
+    }
     if view=="rebuild" {
         exec("BEGIN IMMEDIATE; DELETE FROM usage_hour; DELETE FROM usage_facts")
         usage_project("1",[])
@@ -23,11 +44,27 @@ priv fn usage_cli(a:Vec<str>) -> u8 needs {Win,std.sys.Host} {
         if !arg.starts_with("--") {continue}
         let key=arg[2..arg.len()]
         if key=="days" {body=sql("SELECT json_set(?1,'$.from',cast(instant(unixepoch(wall(unixepoch()),'unixepoch','start of day',printf('-%d days',max(0,cast(?2 as integer)-1)))) AS TEXT))",[body.clone(),at(a,i+1)])}
-        else if "workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter from to period group grain query offset cursor limit format before".split(" ").contains(key) {
+        else if "workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter from to period group grain query offset cursor limit format before path".split(" ").contains(key) {
             body=sql("SELECT json_set(?1,'$.$key',?2)",[body.clone(),at(a,i+1)])
         }
     }
-    output(usage_query(view,body,false))
+    if view=="watch" {
+        if !a.contains("--confirm") || field(body,"adapter")=="" {return 2}
+        while setting("usage","0")=="1" {
+            if !quiet() {output(run_import(body,false))}
+            std.time.sleep(std.time.millis(1100))
+        }
+        return 0
+    }
+    if view=="import" {
+        if !a.contains("--preview") && !a.contains("--confirm") {output(error_json("Preview first, then explicitly confirm"));return 2}
+        let report=run_import(body,a.contains("--preview"))
+        output(report)
+        if field(report,"error")!="" {return 2}
+        return 0
+    }
+    let page=usage_query(view,body,false)
+    if view=="export" && field(body,"format")=="csv" {output(usage_csv(page))} else {output(page)}
     0
 }
 

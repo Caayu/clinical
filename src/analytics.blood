@@ -17,6 +17,13 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
     let n=bound(body,"limit",if background {200} else {20},1000)
     let skip=num(field(body,"offset"))
     let args:Vec<str>=[body.clone()]
+    if view=="budget" {return cached("usagePolicy","{}")}
+    if view=="compare" {
+        let prev=sql("SELECT json_set(?1,'$.period','yesterday')",[body.clone()])
+        let current=usage_query("today",body,false)
+        let prior=usage_query("yesterday",prev,false)
+        return sql("SELECT json_object('today',json(?1),'yesterday',json(?2))",[current.clone(),prior.clone()])
+    }
     let group=match view {
         "projects"=>"project","operations"=>"operation","agents"=>"agent","models"=>"model","session"=>"session",
         "history"=>"time","sources"=>"source","coverage"=>"quality","breakdown"=>field(body,"group"),
@@ -69,12 +76,15 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         """,args,background)
     }
     let detailed=field(body,"grain")=="minute" || num(field(body,"from"))%3600!=0 || num(field(body,"to"))%3600!=0
+    let exact=field(body,"from")!="" || field(body,"to")!=""
+    let by_hour="hour clock dateHour".split(" ").contains(field(body,"grain"))
     let source=if detailed {
         "(SELECT *,1 n,total IS NOT NULL known,issue IS NOT NULL issues,CASE WHEN currency='USD' THEN actual END usd,CASE WHEN currency='BRL' THEN actual END brl,1 minutes FROM usage_facts)"
-    } else {"usage_hour"}
+    } else if by_hour || exact {"usage_hour"} else {"usage_days"}
     let order=if group=="time" {"label DESC"} else {"volume DESC,label"}
     let grouping=if key=="'Total'" {""} else {"GROUP BY label"}
     let summary="""
+      WITH axes AS MATERIALIZED (SELECT id,session,agent,kind,project,outcome,parentAgent,parentSession,operation,profile,client,source,quality,model,provider,branch,worktree,workspace,family,repo,task,modelVersion,account,effort,attribution,adapter FROM usage_v1 v WHERE 1 $filters)
       SELECT $key label,sum(f.total) volume,json_object('name',$key,'events',count(nullif(n,0))+coalesce(sum(n-1),0),'known',sum(known),
         'requests',sum(CASE WHEN v.kind='request' THEN n END),'sessions',count(DISTINCT v.session),'agents',count(DISTINCT v.agent),
         'minutes',sum(minutes),'compactions',sum(CASE WHEN v.kind='compaction' THEN n END),'issues',sum(issues),
@@ -91,7 +101,7 @@ priv fn usage_query(view:str,body:str,background:bool) -> str needs {Win} {
         'native',cast(sum(f.native) as text),
         'shortWrite',cast(sum(f.shortWrite) as text),
         'longWrite',cast(sum(f.longWrite) as text)) row
-       FROM $source f JOIN usage_v1 v ON v.id=f.dim WHERE $selected $grouping ORDER BY $order LIMIT $n OFFSET $skip
+       FROM $source f JOIN axes v ON v.id=f.dim WHERE $filter $grouping ORDER BY $order LIMIT $n OFFSET $skip
     """
     read_page("SELECT json_group_array(json(row)) FROM ($summary)",args,background)
 }

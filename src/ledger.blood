@@ -3,10 +3,11 @@ namespace clinical
 // Versioned, additive schema. Raw counters and observed dimensions are immutable.
 // Facts and hourly projections can be replaced without destroying the evidence.
 priv fn usage_init() needs {Win} {
-    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_v1'")=="1" {return}
+    if sql("SELECT 1 FROM sqlite_master WHERE name='usage_days'")=="1" {return}
     exec("""
         BEGIN IMMEDIATE;
         CREATE TABLE IF NOT EXISTS usage_dims(id INTEGER PRIMARY KEY, info TEXT UNIQUE);
+        CREATE INDEX IF NOT EXISTS u_dim_session ON usage_dims(info->>'session');
         CREATE TABLE IF NOT EXISTS usage_raw(
           id INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, ts INTEGER, seen INTEGER, dim INTEGER, meta TEXT,
           stream TEXT, seq INTEGER, base INTEGER, inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER);
@@ -24,6 +25,8 @@ priv fn usage_init() needs {Win} {
         CREATE INDEX IF NOT EXISTS u_problem ON usage_facts(issue) WHERE issue IS NOT NULL;
         CREATE TABLE IF NOT EXISTS usage_hour(ts INTEGER,dim INTEGER,n INTEGER,known INTEGER,minutes INTEGER,inp INTEGER, outp INTEGER, cr INTEGER, cw INTEGER, reasoning INTEGER, tool INTEGER, total INTEGER, native INTEGER, shortWrite INTEGER, longWrite INTEGER,usd REAL,brl REAL,estimate REAL,savings REAL,issues INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS u_hour_dim ON usage_hour(dim,ts);
+        CREATE TABLE IF NOT EXISTS usage_days AS SELECT * FROM usage_hour WHERE 0;
+        CREATE UNIQUE INDEX IF NOT EXISTS u_days ON usage_days(ts,dim);
         CREATE TABLE IF NOT EXISTS usage_dirty(ts INTEGER,dim INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
         CREATE TRIGGER IF NOT EXISTS u_insert AFTER INSERT ON usage_facts BEGIN
           INSERT INTO usage_dirty VALUES(new.ts/3600*3600,new.dim) ON CONFLICT DO NOTHING;
@@ -59,8 +62,12 @@ priv fn usage_init() needs {Win} {
         INSERT OR IGNORE INTO usage_rates VALUES
           ('OpenAI','gpt-5.4',unixepoch('2027-01-01'),0,'{"input":2.5,"read":0.25,"output":15,"max":272000,"url":"https://developers.openai.com/api/docs/models/gpt-5.4","verified":"2027-01-01","currency":"USD"}'),
           ('Anthropic','claude-sonnet-4-6',unixepoch('2027-01-01'),0,'{"input":3,"read":0.30,"output":15,"short":3.75,"long":6,"url":"https://platform.claude.com/docs/en/about-claude/pricing","verified":"2027-01-01","currency":"USD"}');
+        INSERT OR IGNORE INTO usage_dirty SELECT ts,dim FROM usage_hour;
         COMMIT;
     """)
+    exec("BEGIN IMMEDIATE")
+    usage_calendar()
+    exec("COMMIT")
 }
 
 priv fn usage_fold() needs {Win} {
@@ -73,6 +80,20 @@ priv fn usage_fold() needs {Win} {
             sum(estimate),sum(savings),count(issue)
           FROM usage_dirty b CROSS JOIN usage_facts f INDEXED BY u_fdim
           WHERE f.dim=b.dim AND f.ts>=b.ts AND f.ts<b.ts+3600 GROUP BY b.ts,b.dim;
+    """)
+    usage_calendar()
+}
+
+priv fn usage_calendar() needs {Win} {
+    exec("""
+        CREATE TEMP TABLE IF NOT EXISTS changed_days(ts INTEGER,dim INTEGER,PRIMARY KEY(ts,dim)) WITHOUT ROWID;
+        INSERT OR IGNORE INTO changed_days SELECT instant(unixepoch(wall(ts),'unixepoch','start of day')),dim FROM usage_dirty;
+        DELETE FROM usage_days WHERE (ts,dim) IN (SELECT ts,dim FROM changed_days);
+        INSERT INTO usage_days SELECT b.ts,b.dim,sum(h.n),sum(h.known),sum(h.minutes),sum(h.inp),sum(h.outp),sum(h.cr),sum(h.cw),sum(h.reasoning),sum(h.tool),sum(h.total),sum(h.native),sum(h.shortWrite),sum(h.longWrite),sum(h.usd),sum(h.brl),sum(h.estimate),sum(h.savings),sum(h.issues)
+          FROM changed_days b CROSS JOIN usage_hour h INDEXED BY u_hour_dim
+          WHERE h.dim=b.dim AND h.ts>=b.ts AND h.ts<instant(unixepoch(wall(b.ts),'unixepoch','+1 day'))
+          GROUP BY b.ts,b.dim;
+        DELETE FROM changed_days;
         DELETE FROM usage_dirty;
     """)
 }

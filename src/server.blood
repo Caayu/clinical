@@ -39,6 +39,8 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
     match path {
         "/api/folder" | "/api/preview" => artifact_action(field(body,"path"),path=="/api/preview"),
+        "/api/usage-edit" => usage_edit(body),
+        "/api/usage-policy" => usage_policy("policy",body),
         "/api/usage" => usage_query(field(body,"view"),body,true),
         "/api/catalog" => catalog(body),
         "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),

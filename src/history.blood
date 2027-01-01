@@ -1,0 +1,245 @@
+namespace clinical
+
+priv struct Intake {
+    preview:bool
+    adapter:str
+    profile:str
+    selection:str
+    ctx:str="{}"
+    last:u64=0
+    stored:u64=0
+    repeats:u64=0
+    problems:u64=0
+    pending:u64=0
+    files:u64=0
+    ignored:u64=0
+}
+
+priv fn consume_record(mut run:Intake,line:str) needs {Win} {
+    if line.trim()=="" {return}
+    if run.adapter=="codex" && !line.contains("\"token_count\"") && !line.contains("\"turn_context\"") && !line.contains("\"session_meta\"") && !line.contains("\"compacted\"") {
+        if !line.trim().ends_with("}") {run.problems+=1}
+        return
+    }
+    if run.adapter=="claude" && !line.contains("\"usage\"") && !line.contains("\"compact_boundary\"") {
+        if !line.trim().ends_with("}") {run.problems+=1}
+        return
+    }
+    let event=usage_adapter(run.adapter,line,run.ctx,run.profile)
+    if event=="" {run.ignored+=1;return}
+    if event=="malformed" || event=="unsupported" {run.problems+=1;return}
+    if field(event,"header")=="1" {
+        run.ctx=sql("SELECT json_patch(?1,?2)",[run.ctx.clone(),event.clone()])
+        return
+    }
+    if run.selection!="{}" {
+        let selected=sql("""
+          SELECT 1 WHERE (nullif(?2->>'from','') IS NULL OR unixepoch(?1->>'timestamp','auto')>=cast(?2->>'from' AS INTEGER))
+          AND (nullif(?2->>'to','') IS NULL OR unixepoch(?1->>'timestamp','auto')<cast(?2->>'to' AS INTEGER))
+          AND (nullif(?2->>'project','') IS NULL OR lower(?2->>'project')=lower(coalesce(?1->>'project',?1->>'worktree')))
+        """,[event.clone(),run.selection.clone()])
+        if selected=="" {return}
+    }
+    if run.preview {
+        let state=sql("""
+          WITH projected AS (SELECT ?1->>'provider' AS provider,?1->>'session' sid,coalesce(?1->>'project',?1->>'worktree') project,
+           unixepoch(?1->>'timestamp','auto') ts,
+           coalesce(?1->>'request',?1->>'event') uid,?1->>'kind' kind,?1->>'semantics' semantics)
+          INSERT INTO candidates
+          SELECT provider,sid,project,ts,uid,kind,CASE semantics WHEN 'exclusive'
+            THEN (?1->>'input')+(?1->>'read')+(?1->>'write')+(?1->>'output')
+            WHEN 'inclusive' THEN (?1->>'input')+(?1->>'output') WHEN 'native' THEN ?1->>'native' WHEN 'total' THEN ?1->>'total' END
+          FROM projected WHERE uid IS NOT NULL AND ts IS NOT NULL AND provider IS NOT NULL
+          ON CONFLICT DO NOTHING RETURNING 'ok'
+        """,[event.clone()])
+        if state=="ok" {run.stored+=1}
+        else if field(event,"timestamp")=="" || (field(event,"event")=="" && field(event,"request")=="") {run.problems+=1}
+        else {run.repeats+=1}
+        return
+    }
+    let status=usage_put(event)
+    if status=="accepted" {run.stored+=1}
+    else if status=="duplicate" {run.repeats+=1}
+    else if status!="partial" {run.problems+=1}
+}
+
+priv fn save_cursor(run:Intake,path:str,stamp:str,selection:str,errors:u64) needs {Win} {
+    usage_fold()
+    exec("""
+        INSERT INTO usage_files VALUES(?1,?2,?3,?4,?5,?6,unixepoch())
+        ON CONFLICT(path,selection) DO UPDATE SET pos=excluded.pos,stamp=excluded.stamp,context=excluded.context,errors=excluded.errors,updated=unixepoch()
+    """,[path.clone(),selection.clone(),"${run.last}",stamp.clone(),run.ctx.clone(),"$errors"])
+    exec("COMMIT")
+}
+
+// Read one bounded frame at a time. An incomplete tail never advances a cursor.
+// Gemini rewrites a JSON array. Parse one message at depth two and replay by ID.
+priv fn read_records(mut run:Intake,path:str) needs {Win,std.sys.Host} {
+    if Win.kind(path)!=1 {run.problems+=1;return}
+    let fd=std.sys.Fs.open(path,.ReadNonBlockNoFollow) ?? {run.problems+=1;return}
+    defer std.sys.Fs.close(move fd) ?? ()
+    let meta=std.sys.Fs.stat_fd(fd) ?? {run.problems+=1;return}
+    if meta.nlink!=1 {run.problems+=1;return}
+    let id=meta.file_id() ?? {run.problems+=1;return}
+    let stamp="${id.dev}:${id.low}:${id.high}:${meta.modified.ns}"
+    let selection="${run.adapter}:${run.profile}:${run.selection}"
+    let old=if run.preview {""} else {sql("SELECT json_object('pos',cast(pos AS TEXT),'stamp',stamp,'context',context) FROM usage_files WHERE path=?1 AND selection=?2",[path.clone(),selection.clone()])}
+    let offset=num(field(old,"pos"))
+    if old!="" && offset==meta.len && field(old,"stamp")==stamp {return}
+    let array=run.adapter=="gemini"
+    let resume=old!="" && !array && offset<meta.len && field(old,"stamp").starts_with("${id.dev}:${id.low}:${id.high}:")
+    run.ctx=if resume {field(old,"context")} else {"{}"}
+    run.last=if resume {offset} else {0}
+    let pos=run.last
+    let errors=run.problems
+    let frame=std.bytes.Bytes.new()
+    let depth=0u64
+    let quoted=false
+    let escape=false
+    let overflow=false
+    let header=array
+    let batch=0u64
+    if !run.preview {exec("BEGIN IMMEDIATE")}
+    while pos<meta.len {
+        let chunk=std.bytes.Bytes.new()
+        let size=std.sys.Fs.read_at(fd,pos,131072,mut chunk) ?? 0
+        if size==0 {run.problems+=1;break}
+        let bytes=chunk.view_of()
+        let start=0u64
+        for i in 0..size {
+            let c=bytes[i]
+            let end=c=='\n'
+            if array {
+                end=false
+                if quoted {
+                    if escape {escape=false} else if c=='\\' {escape=true} else if c=='"' {quoted=false}
+                } else if c=='"' {quoted=true}
+                else if c=='{' {
+                    depth+=1
+                    if depth==2 {
+                        if header {
+                            frame.push_bytes(bytes[start..i])
+                            let prefix=frame.to_str() ?? ""
+                            let head=sql("SELECT CASE WHEN json_valid(?1) THEN json_object('session',?1->>'sessionId') ELSE '{}' END",["$prefix]}"])
+                            run.ctx=head.clone()
+                            header=false
+                        }
+                        start=i
+                        frame.clear()
+                    }
+                } else if c=='}' && depth>0 {
+                    depth-=1
+                    if depth==1 {end=true}
+                }
+            }
+            if end {
+                if !overflow && frame.len()+i-start<16777216 {
+                    frame.push_bytes(bytes[start..i+1])
+                    consume_record(mut run,frame.to_str() ?? "invalid")
+                } else {run.problems+=1}
+                frame.clear()
+                overflow=false
+                start=i+1
+                run.last=pos+start
+                batch+=1
+                if batch==256 && !run.preview {
+                    save_cursor(run,path,stamp,selection,run.problems-errors)
+                    exec("BEGIN IMMEDIATE")
+                    batch=0
+                }
+            }
+        }
+        if frame.len()+size-start<=16777216 {frame.push_bytes(bytes[start..size])} else {overflow=true}
+        pos+=size
+    }
+    if array && depth==0 && !header {run.last=pos}
+    if !array && frame.len()>0 && !overflow {
+        let tail=frame.to_str() ?? ""
+        if sql("SELECT json_valid(?1)",[tail.clone()])=="1" {
+            consume_record(mut run,tail)
+            run.last=pos
+        }
+    }
+    if run.last<pos {run.pending+=1}
+    if !run.preview {save_cursor(run,path,stamp,selection,run.problems-errors)}
+    run.files+=1
+}
+
+priv fn intake(adapter:str,profile:str,root:str,selection:str,preview:bool) -> str needs {Win,std.sys.Host} {
+    let run=Intake {adapter:adapter.clone(),profile:profile.clone(),selection:selection.clone(),preview:preview}
+    if preview {exec("PRAGMA temp_store=MEMORY; CREATE TEMP TABLE candidates(provider,sid,project,ts,uid,kind,tokens,UNIQUE(provider,uid))")}
+    let dirs:Vec<str>=[root.clone()]
+    while !dirs.is_empty() {
+        let dir=dirs.pop() ?? ""
+        if Win.kind(dir)==1 {
+            if lower(dir).ends_with(".jsonl") || (adapter=="gemini" && lower(dir).ends_with(".json")) {read_records(mut run,dir)}
+            else {run.problems+=1}
+            continue
+        }
+        if Win.kind(dir)!=2 {run.problems+=1;continue}
+        for line in result(Win.dir(dir)).lines() {
+            let row=line.split("\t")
+            let name=at(row,0)
+            let path="$dir\\$name"
+            if at(row,1)=="d" {
+                if name.starts_with(".") || ignore(lower(name)) {continue}
+                if adapter=="gemini" && dir!=root && name!="chats" {continue}
+                dirs.push(path.clone())
+            } else if (adapter=="gemini" && name.starts_with("session-") && name.ends_with(".json")) ||
+             (adapter=="codex" && name.starts_with("rollout-") && name.ends_with(".jsonl")) ||
+             (adapter=="claude" && name.ends_with(".jsonl") && !name.starts_with(".")) ||
+             (adapter=="generic" && name.ends_with(".usage.jsonl")) {
+                read_records(mut run,path)
+            }
+        }
+    }
+    let detail=if preview {
+        let report=sql("""
+          WITH scopes AS (SELECT provider,sid,kind,CASE WHEN kind IN ('thread','cumulative') THEN max(tokens) ELSE sum(tokens) END AS t
+            FROM candidates GROUP BY provider,sid,kind)
+          SELECT json_object('first',min(ts),'last',max(ts),'sessions',count(DISTINCT sid),'projects',count(DISTINCT project),
+           'projectPaths',json_group_array(DISTINCT project) FILTER(WHERE project IS NOT NULL),
+           'candidateTokens',cast((SELECT sum(t) FROM scopes) AS TEXT),'incomplete',count(*)-count(tokens),
+           'estimatedBytes',count(*)*1024) FROM candidates
+        """)
+        exec("DROP TABLE candidates")
+        report
+    } else {"null"}
+    sql("""
+        SELECT json_object('adapter',?1,'profile',?2,'files',?3+0,'records',?4+0,'duplicates',?5+0,
+          'invalid',?6+0,'partial',?7+0,'unsupported',?8+0,'preview',json(?9))
+    """,[adapter.clone(),profile.clone(),"${run.files}","${run.stored}","${run.repeats}","${run.problems}","${run.pending}","${run.ignored}",detail.clone()])
+}
+
+
+priv fn run_import(options:str,preview:bool) -> str needs {Win,std.sys.Host} {
+    if !preview && setting("usage","0")!="1" {return error_json("Enable usage capture first")}
+    let selected=field(options,"adapter")
+    let path=field(options,"path")
+    let user=std.os.env("USERPROFILE") ?? ""
+    let profile=field(options,"profile")
+    let alias=if profile=="" {"default"} else {profile.clone()}
+    let reports:Vec<str>=[]
+    let selection=sql("SELECT json_patch('{}',json_object('from',?1->>'from','to',?1->>'to','project',?1->>'project'))",[options.clone()])
+    if path!="" {
+        if !"claude codex gemini openai anthropic gemini-api openrouter lmstudio ollama otel generic".split(" ").contains(selected) {return error_json("Choose an adapter")}
+        reports.push(intake(selected,alias,path,selection,preview))
+    } else {
+        for adapter in ["claude","codex","gemini"] {
+            if selected!="" && selected!=adapter {continue}
+            let home=match adapter {
+                "codex"=>std.os.env("CODEX_HOME") ?? "$user\\.codex",
+                "claude"=>if profile!="" && profile!="default" {setting("profile.$profile","")} else {std.os.env("CLAUDE_CONFIG_DIR") ?? "$user\\.claude"},
+                _=>"$user\\.gemini",
+            }
+            if home=="" || (adapter!="claude" && alias!="default") {continue}
+            for dir in "projects sessions archived_sessions tmp".split(" ") {
+                if !((adapter=="claude" && dir=="projects") || (adapter=="codex" && dir.ends_with("sessions")) || (adapter=="gemini" && dir=="tmp")) {continue}
+                let root="$home\\$dir"
+                if Win.kind(root)==2 {reports.push(intake(adapter,alias,root,selection,preview))}
+            }
+        }
+    }
+    "[${std.text.join(reports,",")}]"
+}
+
