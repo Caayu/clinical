@@ -10,6 +10,7 @@
 #include <wchar.h>
 #include <stdarg.h>
 #include <wctype.h>
+#include "clock.h"
 
 static sqlite3 *db;
 static char *out;
@@ -98,6 +99,7 @@ void cd_open(void) {
         }
     }
     if(sqlite3_open16(database,&db)!=SQLITE_OK) die();
+    if(!install_clock(db))die();
     sqlite3_busy_timeout(db,10000);
 }
 void cd_close(void) { sqlite3_close(db); free(out); }

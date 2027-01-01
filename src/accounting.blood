@@ -1,0 +1,141 @@
+namespace clinical
+
+priv fn usage_fields() -> str {
+    "workspace family project repo worktree branch operation task agent parentAgent session parentSession client provider model modelVersion profile account effort source quality outcome kind attribution adapter event request conversation turn scope epoch sequence baseline semantics timestamp timezone latency context contextLimit actual currency retry phase origin input output read write reasoning tool total native shortWrite longWrite sequenceId latencyMs historical"
+}
+
+priv fn usage_note(key:str,source:str,reason:str) needs {Win} {
+    exec("""
+        INSERT INTO usage_notes(uid,source,reason,seen) VALUES(?1,?2,?3,unixepoch())
+        ON CONFLICT(uid,source,reason) DO UPDATE SET occurrences=occurrences+1,seen=unixepoch()
+    """,[key.clone(),source.clone(),reason.clone()])
+}
+
+// Input is inclusive in the fact table. Reasoning and tool counters are details,
+// never additional terms of a universal sum. Keep provider counters unchanged.
+priv fn usage_put(body:str) -> str needs {Win} {
+    if body.len()>16384 || body.contains("\\u0000") || sql("SELECT json_valid(?1)",[body.clone()])!="1" {return "Invalid metadata"}
+    let invalid=sql("""
+        SELECT 1 WHERE json_type(?1)!='object' OR EXISTS(
+          SELECT key FROM json_each(?1) WHERE type!='null' GROUP BY key
+          HAVING count(*)>1 OR type NOT IN ('integer','text','real') OR length(value)>1024
+            OR key GLOB '*[^a-zA-Z]*' OR key='' OR instr(' '||?2||' ',' '||key||' ')=0
+            OR (instr(' input output read write reasoning tool total native shortWrite longWrite sequence latencyMs context contextLimit ',' '||key||' ')>0 AND
+                 (length(value) NOT BETWEEN 1 AND 15 OR value GLOB '*[^0-9]*')))
+          OR (json_extract(?1,'$.actual') IS NOT NULL AND (
+            length(?1->>'actual') NOT BETWEEN 1 AND 20 OR (?1->>'actual') GLOB '*[^0-9.]*' OR (?1->>'actual') NOT GLOB '[0-9]*'
+            OR (?1->>'actual') GLOB '*.*.*' OR coalesce(?1->>'currency','') NOT IN ('USD','BRL')))
+    """,[body.clone(),usage_fields()])
+    if invalid!="" {return "Invalid fields or counters"}
+    let source=field(body,"source")
+    let provider=field(body,"provider")
+    let event=field(body,"event")
+    let request_id=field(body,"request")
+    let sid=field(body,"session")
+    if provider=="" || source=="" || (event=="" && request_id=="") {return "Missing stable identity"}
+    let mode=field(body,"semantics")
+    let kind=field(body,"kind")
+    let cumulative=kind=="cumulative" || kind=="thread"
+    if cumulative && (sid=="" || sql("SELECT ?1->>'sequence'",[body.clone()])=="") {return "Missing sequence or session"}
+    let key=sql("""
+        SELECT json_array(?1->>'provider',coalesce(?1->>'account',?1->>'profile','default'),
+          CASE WHEN nullif(?1->>'request','') IS NOT NULL THEN 'request' ELSE ?1->>'source' END,
+          coalesce(nullif(?1->>'request',''),?1->>'event'))
+    """,[body.clone()])
+    if field(body,"phase")=="partial" {usage_note(key,source,"Streaming fragment");return "partial"}
+    let time=sql("SELECT unixepoch(?1->>'timestamp','auto')",[body.clone()])
+    if time=="" || time.starts_with("-") {usage_note(key,source,"Missing timestamp");return "undated"}
+    let old=sql("SELECT meta FROM usage_raw WHERE uid=?1",[key.clone()])
+    if old!="" {
+        let diff=sql("""
+            SELECT 1 WHERE EXISTS(SELECT 1 FROM json_each(?1) a JOIN json_each(?2) b USING(key)
+              WHERE instr(' input output read write reasoning tool total native shortWrite longWrite semantics ',' '||a.key||' ')>0 AND a.value IS NOT NULL AND b.value IS NOT NULL AND cast(a.value AS TEXT)!=cast(b.value AS TEXT))
+        """,[old.clone(),body.clone()])
+        let reason=if diff=="" {"Duplicate"} else {"Conflicting replay"}
+        usage_note(key,source,reason)
+        return if diff=="" {"duplicate"} else {"conflict"}
+    }
+    let dims=sql("""
+        WITH ctx AS (
+          SELECT (SELECT project FROM usage_links WHERE session=?1->>'session' AND at<=?2 ORDER BY at DESC LIMIT 1) AS path,
+                 (SELECT operation FROM usage_links WHERE session=?1->>'session' AND at<=?2 ORDER BY at DESC LIMIT 1) AS op
+        ), resolved AS (
+          SELECT coalesce(nullif(?1->>'project',''),path,(SELECT path FROM projects p WHERE lower(p.path)=lower(?1->>'worktree'))) AS project, op FROM ctx
+        )
+        SELECT json_object('workspace',nullif(?1->>'workspace',''),
+            'family',coalesce(?1->>'family',(SELECT family FROM usage_groups g WHERE g.project=resolved.project)),
+            'project',project,
+            'repo',nullif(?1->>'repo',''),
+            'worktree',nullif(?1->>'worktree',''),
+            'branch',nullif(?1->>'branch',''),
+            'operation',coalesce(nullif(?1->>'operation',''),op),
+            'task',nullif(?1->>'task',''),
+            'agent',nullif(?1->>'agent',''),
+            'parentAgent',nullif(?1->>'parentAgent',''),
+            'session',nullif(?1->>'session',''),
+            'parentSession',nullif(?1->>'parentSession',''),
+            'client',nullif(?1->>'client',''),
+            'provider',nullif(?1->>'provider',''),
+            'model',nullif(?1->>'model',''),
+            'modelVersion',nullif(?1->>'modelVersion',''),
+            'profile',nullif(?1->>'profile',''),
+            'account',nullif(?1->>'account',''),
+            'effort',nullif(?1->>'effort',''),
+            'source',nullif(?1->>'source',''),
+            'quality',coalesce(?1->>'quality','Declared'),
+            'outcome',nullif(?1->>'outcome',''),
+            'kind',coalesce(?1->>'kind','request'),
+            'attribution',CASE WHEN ?1->>'project' IS NOT NULL THEN coalesce(?1->>'attribution','Declared') WHEN project IS NOT NULL THEN 'Inferred' ELSE 'Unassigned' END,
+            'adapter',coalesce(?1->>'adapter','ledger/1')) FROM resolved
+    """,[body.clone(),time.clone()])
+    exec("INSERT INTO usage_dims(info) VALUES(?1) ON CONFLICT DO NOTHING",[dims.clone()])
+    // Only an explicit epoch resets a cumulative stream. A gap stays visible.
+    let issue=if !"inclusive exclusive native total".split(" ").contains(mode) && kind!="compaction" {"Unknown semantics"} else {""}
+    let id=sql("""
+        WITH counters AS (SELECT cast(?1->>'input' as integer) AS inp,
+          cast(?1->>'output' as integer) AS outp,
+          cast(?1->>'read' as integer) AS cr,
+          cast(?1->>'write' as integer) AS cw,
+          cast(?1->>'reasoning' as integer) AS reasoning,
+          cast(?1->>'tool' as integer) AS tool,
+          cast(?1->>'total' as integer) AS total,
+          cast(?1->>'native' as integer) AS native,
+          cast(?1->>'shortWrite' as integer) AS shortWrite,
+          cast(?1->>'longWrite' as integer) AS longWrite),
+        totals AS (SELECT *, CASE ?1->>'semantics' WHEN 'exclusive' THEN inp+cr+cw WHEN 'inclusive' THEN inp END AS input_all FROM counters),
+        facts AS (SELECT *,CASE ?1->>'semantics' WHEN 'total' THEN total WHEN 'native' THEN native ELSE input_all+outp END AS physical FROM totals)
+        INSERT INTO usage_raw(uid,ts,seen,dim,meta,stream,seq,base,inp,outp,cr,cw,reasoning,tool,total,native,shortWrite,longWrite)
+          SELECT ?2,?3,unixepoch(),(SELECT id FROM usage_dims WHERE info=?4),
+          json_patch(?1,json_object('issue',CASE WHEN ?5!='' THEN ?5
+            WHEN input_all<coalesce(cr,0)+coalesce(cw,0) OR reasoning>outp OR (cw IS NOT NULL AND cw<coalesce(shortWrite,0)+coalesce(longWrite,0)) THEN 'Inconsistent subset'
+            WHEN ?1->>'kind'='aggregate' OR ?1->>'phase'='ambiguous' THEN 'Overlapping scope'
+            END)),CASE WHEN ?6='1' THEN json_array(?1->>'provider',?1->>'profile',?1->>'session',?1->>'scope',?1->>'epoch') END,
+          ?1->>'sequence',coalesce(?1->>'baseline'='zero',0),
+          input_all,outp,cr,cw,reasoning,tool,physical,native,shortWrite,longWrite FROM facts RETURNING id
+    """,[body.clone(),key.clone(),time.clone(),dims.clone(),issue.clone(),if cumulative {"1"} else {"0"}])
+    let filter=if cumulative {
+        "id IN (?1,(SELECT b.id FROM usage_raw a JOIN usage_raw b ON b.stream=a.stream AND (b.seq,b.id)>(a.seq,a.id) WHERE a.id=?1 ORDER BY b.seq,b.id LIMIT 1))"
+    } else {"id=?1"}
+    usage_project(filter,[id])
+    "accepted"
+}
+
+priv fn usage_ingest(body:str,owner:str) -> str needs {Win} {
+    if setting("usage","0")!="1" {return error_json("Enable usage capture first")}
+    exec("BEGIN IMMEDIATE")
+    let payload=body.clone()
+    if owner!="" {
+        payload=sql("""
+            SELECT json_patch(?1,json_object('agent',s.owner,'source','MCP','client',p.client,'provider',p.provider,
+             'account',s.owner,'profile',s.owner,'adapter','mcp/1','quality','Declared','project',NULL,'operation',NULL))
+             FROM sessions s JOIN providers p USING(owner) WHERE s.session=?1->>'session' AND s.owner=?2
+        """,[body.clone(),owner.clone()])
+        if payload=="" {exec("ROLLBACK");return error_json("Unknown session or different owner")}
+    }
+    let status=usage_put(payload)
+    if !"accepted duplicate conflict partial undated".split(" ").contains(status) {exec("ROLLBACK");return error_json(status)}
+    usage_fold()
+    exec("COMMIT")
+    "{\"status\":${json(status)}}"
+}
+

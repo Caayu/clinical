@@ -48,4 +48,4 @@ Copy-Item -LiteralPath "$blood\LICENSE" -Destination "$notices\blood.txt" -Force
 Copy-Item -LiteralPath "$blood\THIRD-PARTY-NOTICES.md" -Destination $notices -Force
 Copy-Item -LiteralPath ui\src\fonts\OFL.txt -Destination "$notices\openmono.txt"
 if (Get-ChildItem -LiteralPath $target -Recurse -File -Force | Where-Object Name -Match '(\.sqlite|\.db$|\.env|\.log$|\.pfx|\.pem$|\.key$)') { throw 'Unexpected local files.' }
-Compress-Archive -LiteralPath $target -DestinationPath build\Clinical-0.3.0-alpha.1-win-x64.zip -Force
+Compress-Archive -LiteralPath $target -DestinationPath build\Clinical-0.4.0-alpha.1-win-x64.zip -Force

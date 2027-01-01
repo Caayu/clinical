@@ -28,7 +28,7 @@ const server=spawn(exe,['serve'],{cwd:app,windowsHide:true,stdio:'pipe',env})
 let browser
 try{
  assert.ok(String((await once(server.stdout,'data'))[0]).includes(url))
- assert.equal(await (await fetch(url+'/candidate')).text(),'clinical-003')
+ assert.equal(await (await fetch(url+'/candidate')).text(),'clinical-004')
  browser=await chromium.launch({channel:'chrome'})
  const page=await browser.newPage()
  page.setDefaultTimeout(7000)

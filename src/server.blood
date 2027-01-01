@@ -39,6 +39,7 @@ priv fn api(path: str,body: str) -> str needs { Win,std.sys.Host } {
     let id=field(body,"id")
     match path {
         "/api/folder" | "/api/preview" => artifact_action(field(body,"path"),path=="/api/preview"),
+        "/api/usage" => usage_query(field(body,"view"),body,true),
         "/api/catalog" => catalog(body),
         "/api/reconcile" => reconcile(field(body,"path"),field(body,"action")),
         "/api/compact" => sql("SELECT json_object('text',?1)",[resume(id,"compact",1)]),
@@ -88,7 +89,7 @@ priv fn handle(html: str,js: str,css: str) -> bool needs { Win,std.sys.Host } {
             "/app.js" => send("200 OK","text/javascript",js),
             "/app.svg" => send("200 OK","image/svg+xml",std.sys.Fs.read_text("ui/dist/app.svg") ?? ""),
             "/app.css" => send("200 OK","text/css",css),
-            "/candidate" => send("200 OK","text/plain","clinical-003"),
+            "/candidate" => send("200 OK","text/plain","clinical-004"),
             "/health" => send("200 OK","text/plain","conductor-001"),
             _ => send("404 Not Found","text/plain",""),
         }

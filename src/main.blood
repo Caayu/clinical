@@ -17,6 +17,7 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "usage" => return usage_cli(a),
         "hook" => return lifecycle_hook(at(a,1),at(a,2)),
         "profile" => output(profile(at(a,1),clean(at(a,2)))),
         "backup" => output(backup()),
@@ -83,7 +84,7 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             if field(reply,"error")!="" { return 2 }
         },
         "index-search" => output(build_index()),
-        "capabilities" => output(sql("SELECT json_object('fts5',sqlite_compileoption_used('ENABLE_FTS5'),'modules',(SELECT json_group_array(name) FROM pragma_module_list))")),
+        "capabilities" => output(sql("SELECT json_object('localtime',datetime('now','localtime'),'clock',datetime(wall(unixepoch()),'unixepoch'),'fts5',sqlite_compileoption_used('ENABLE_FTS5'),'modules',(SELECT json_group_array(name) FROM pragma_module_list))")),
         "agents" => output(agents()),
         "scan" => output("${discover(true)}"),
         "projects" => output(projects(2000)),
@@ -94,8 +95,8 @@ priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
             output(roots())
         },
         "roots" => output(roots()),
-        "status" => output(sql("SELECT json_object('version','0.3.0-alpha.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
-        _ => output("CLINICAL 0.3.0-alpha.1 · Written in Blood.\nmigrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nconflicts | sessions [id] | session action file | index-search | capabilities | artifacts | diagnose | mcp | hook | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
+        "status" => output(sql("SELECT json_object('version','0.4.0-alpha.1','sqlite',sqlite_version(),'projects',count(*)) FROM projects")),
+        _ => output("CLINICAL 0.4.0-alpha.1 · Written in Blood.\nusage today | usage import --preview | migrate | reconcile | serve | stop | status | scan | refresh | projects | roots | root | agents | sample\noperations | checkpoint | report | resume | reserve | queue | heartbeat | release | cancel | run\nconflicts | sessions [id] | session action file | index-search | capabilities | artifacts | diagnose | mcp | hook | config | profile | backup | export | import | cleanup\nSee docs/CLI.md"),
     }
     0
 }
@@ -115,6 +116,7 @@ pub fn main() -> u8 {
         explorer_init()
         registry_init()
         search_init()
+        usage_init()
         defer Win.close()
         dispatch(std.os.args())
     }
