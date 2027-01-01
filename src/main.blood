@@ -17,6 +17,14 @@ priv fn output(s: str) needs { std.sys.Stdio } {
 priv fn dispatch(a: Vec<str>) -> u8 needs { Win, std.sys.Host } {
     let cmd = at(a,0)
     match cmd {
+        "sample" => {
+            let prev=Previous {ticks:Map.new()}
+            sample(mut prev)
+            std.time.sleep(std.time.millis(1100))
+            sample(mut prev)
+            output(history(1))
+        },
+        "agents" => output(agents()),
         "scan" => output("${discover(true)}"),
         "projects" => output(projects(2000)),
         "root" => {

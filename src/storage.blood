@@ -1,6 +1,7 @@
 namespace conductor
 
 priv extern service Win {
+    fn metrics() -> u64 = "cd_metrics"
     fn dir(path: [u8]) -> u64 = "cd_dir"
     fn kind(path: [u8]) -> i32 = "cd_kind"
     fn open() = "cd_open"

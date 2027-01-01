@@ -1,0 +1,87 @@
+namespace conductor
+
+priv fn agent_name(exe: str) -> str {
+    match lower(exe) {
+        "claude.exe" => "Claude Code",
+        "codex.exe" => "Codex",
+        "gemini.exe" => "Gemini CLI",
+        "cursor.exe" => "Cursor",
+        "windowsterminal.exe" | "wezterm-gui.exe" | "pwsh.exe" | "powershell.exe" => "Terminal",
+        _ => "",
+    }
+}
+
+@derive(std.Json)
+priv struct ProcessInfo {
+    name: str
+    agent: str
+    pid: u64
+    parent: u64
+    start: u64
+    cpu: Option<u64>
+    ram: u64
+    reads: u64
+    writes: u64
+}
+priv fn available(x: str) -> Option<u64> {
+    if x=="-1" || x=="" { return .None }
+    .Some(num(x))
+}
+priv fn percent(last: u64,current: u64,delta: u64) -> Option<u64> {
+    if delta==0 || current<last || current-last>delta { return .None }
+    .Some((current-last)*1000/delta)
+}
+priv struct Previous {
+    total: u64 = 0
+    idle: u64 = 0
+    ticks: Map<str,u64>
+}
+priv fn sample(mut prev: Previous) needs { Win } {
+    let data=result(Win.metrics()).lines()
+    if data.is_empty() { return }
+    let m=data[0].split("\t")
+    let total=num(m[0])
+    let idle=num(m[1])
+    let delta=if prev.total>0 && total>prev.total {total-prev.total} else {0u64}
+    let cpu=percent(prev.total-prev.idle,total-idle,delta)
+    let procs: Vec<ProcessInfo>=[]
+    let ticks=Map.new<str,u64>()
+    for i in 1..data.len() {
+        let p=data[i].split("\t")
+        if p.len()!=8 {continue}
+        let key="${p[1]}:${p[3]}"
+        let current=num(p[4])
+        let before=prev.ticks.get(key) ?? std.u64.MAX
+        ticks.insert(move key,current)
+        procs.push(ProcessInfo {
+            name:p[0].clone(),agent:agent_name(p[0]),pid:num(p[1]),parent:num(p[2]),start:num(p[3]),
+            cpu:if p[3]=="0" { .None } else { percent(before,current,delta) },
+            ram:num(p[5]), reads:num(p[6]),writes:num(p[7])
+        })
+    }
+    prev.total=total
+    prev.idle=idle
+    prev.ticks=move ticks
+    let history=keep_samples()
+    exec("""
+        BEGIN IMMEDIATE;
+        INSERT OR REPLACE INTO samples SELECT unixepoch(), json_object('at',unixepoch(),'cpu',json(?1),'ram',?2+0,'total',?3+0,'gpu',json(?4),'vram',json(?5),'shared',json(?6),'count',?7+0);
+        DELETE FROM samples WHERE at <= (SELECT at FROM samples ORDER BY at DESC LIMIT 1 OFFSET $history);
+        INSERT OR REPLACE INTO cache VALUES('processes',?8);
+        COMMIT;
+    """,[std.json.encode(cpu),"${num(m[2])-num(m[3])}",m[2].clone(),std.json.encode(available(m[4])),std.json.encode(available(m[5])),std.json.encode(available(m[6])),"${procs.len()}",std.json.encode(procs)])
+}
+priv fn keep_samples() -> u64 needs { Win } {
+    std.num.clamp<u64>(num(setting("samples","720")),30,17280)
+}
+priv fn history(n: u64) -> str needs { Win } {
+    sql("SELECT json_group_array(json(metrics)) FROM (SELECT metrics FROM samples ORDER BY at DESC LIMIT $n)")
+}
+priv fn agents() -> str needs { Win } {
+    sql("SELECT json_group_array(json(value)) FROM json_each((SELECT value FROM cache WHERE key='processes')) WHERE value->>'agent'!=''")
+}
+test "no agent inference from generic node" {
+    assert agent_name("node.exe")=="" && agent_name("CLAUDE.exe")=="Claude Code"
+    assert percent(3,5,10) is .Some(200)
+    assert percent(3,5,0) is .None
+}

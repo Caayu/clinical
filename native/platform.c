@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <wchar.h>
 #include <stdarg.h>
+#include <wctype.h>
 
 static sqlite3 *db;
 static char *out;
@@ -137,4 +138,5 @@ size_t cd_dir(const char *s,size_t n) {
     }while(FindNextFileW(h,&d));
     FindClose(h);return used;
 }
+#include "metrics.h"
 
