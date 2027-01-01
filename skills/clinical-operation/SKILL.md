@@ -18,3 +18,7 @@ Before a handoff, record completed work and the next exact action. On interrupti
 3. Send clinical_heartbeat with session before the timeout. Renew leases separately with id. Avoid claiming work while waiting for a client or user. Use clinical_report_usage only with operator opt-in and reliable cumulative totals. Never estimate a plan balance.
 4. Use clinical_get_session to check a reconnect and clinical_resume_context for the handoff. An explicitly disconnected session needs clinical_start_session again. A new process lifetime needs a new ID.
 5. Release your leases and submit a checkpoint. Use clinical_complete_session after validation, clinical_disconnect for a pause or clinical_report_failure for an explicit failure. Record operation results independently. Never mark artistic work approved.
+
+## Optional usage evidence
+
+Use `clinical_usage_summary` with the operation ID and a small limit. Check coverage before interpreting missing totals. Only send `clinical_usage_ingest` after consent for a registered session and one authoritative source. Reuse the same request identity for retries of delivery. Omit text, credentials and unsupported counts. Never combine cumulative snapshots and request exports as independent activity.

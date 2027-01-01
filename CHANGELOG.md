@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-alpha.1 — Usage review candidate
+
+- Add opt-in Blood usage accounting with scoped identities, cumulative deltas, private historical previews, incremental import and explicit reconciliation.
+- Expose CLI commands, 16 MCP tools, nine Usage views, dated pricing, reminders and an isolated approval gallery.
+- Keep legacy reports separate from physical totals. Review uses port 47634 with no implicit history migration.
+- Document the [validation evidence](docs/USAGE-VALIDATION.md), [measurements](docs/USAGE-PERFORMANCE.md) and [limits](docs/USAGE-LIMITATIONS.md).
+
 ## 0.3.0-alpha.1 · Review build
 
 - Added persistent, owner-scoped sessions, timeout inference, reconnection, event deduplication and opt-in cumulative usage. Existing lease, checkpoint and MCP names remain supported.

@@ -35,6 +35,16 @@ Inventory is passive. It checks selected Codex and Gemini configurations, projec
 | Liveness | heartbeat | Supply either session or the existing lease id. Never both |
 | Exit | complete_session, report_failure, disconnect | Two terminal outcomes and a reconnectable disconnect |
 
-The earlier `clinical_agents` tool still lists observed processes. `clinical_resources`, `clinical_conflicts` and `clinical_resume_context` provide the resource, conflict and handoff reads. No duplicate aliases are needed. Write access exposes 27 tools including 13 reads. For session lists and provider lookups send `offset` and `limit` as decimal strings. Add `detail:"1"` for events and field timestamps. `get_session` uses the detailed view. An oversize response returns a tool error. Verify a write by session or operation ID before retrying with an increased budget.
+The earlier `clinical_agents` tool still lists observed processes. `clinical_resources`, `clinical_conflicts` and `clinical_resume_context` provide the resource, conflict and handoff reads. No duplicate aliases are needed. Write access exposes 43 tools including 28 reads. For session lists and provider lookups send `offset` and `limit` as decimal strings. Add `detail:"1"` for events and field timestamps. `get_session` uses the detailed view. An oversize response returns a tool error. Verify a write by session or operation ID before retrying with an increased budget.
 
 Each session mutation accepts up to 8 KiB of JSON with unique string fields up to 1,024 characters each. Unknown fields and a conflicting owner are rejected. Tool schemas describe the accepted fields. Use the same event ID when retrying an update. See [agent integration](AGENT-INTEGRATION.md), [lifecycle rules](AGENT-REGISTRY.md) and [voluntary totals](TELEMETRY.md).
+
+## Usage v1 in 0.4
+
+Read-only tools share the `clinical_usage_` prefix. The suffixes are `summary`, `today`, `history`, `projects`, `operations`, `agents`, `models`, `session`, `breakdown`, `compare`, `sources`, `coverage`, `budget`, `reconcile` and `export`. Supply filter values as strings. `budget` as a tool reads the reminder policy. The argument `budget` limits response bytes. Export returns a bounded metadata page. No tool writes an arbitrary file or discovers a provider directory.
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"clinical_usage_summary","arguments":{"operation":"ATLAS-021","period":"month","limit":"1","budget":"2200"}}}
+```
+
+`clinical_usage_ingest` requires opt-in and an owned, registered session. The launcher determines the agent and registered provider. Project and operation come from dated links. Supply a stable event or request ID, timestamp, session, semantics and counters as strings. See the [accounting contract](USAGE-ACCOUNTING.md). Do not submit the same activity via another channel without a shared request identity. The existing `clinical_report_usage` contract remains a separate cumulative snapshot.

@@ -60,3 +60,7 @@ Replace 42 with your returned ID. Wait for active and renew before half the TTL,
 | index-search | Finish pending path batches and build sort indexes |
 
 Use `session heartbeat`, `session disconnect`, `session report_failure` or `session complete_session` with a file such as `{"session":"studio-check-7"}`. Session commands reject invalid input with exit code 2. The existing `heartbeat 42` remains a lease renewal. The CLI scope supports a single provider binding. Use separate MCP identities to register different providers in one home.
+
+## Usage commands
+
+See [Usage](USAGE.md) for queries, [historical import](USAGE-HISTORY.md) for preview and watch mode, [pricing](USAGE-PRICING.md) for local policies and [privacy](USAGE-PRIVACY.md) for retention and deletion. Start with `clinical usage config` and `clinical usage today`.

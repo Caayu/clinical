@@ -34,3 +34,9 @@ A narrow Windows package could expose process creation ticks, English counter co
 ## Tracking
 
 Use DISCOVERED, INVESTIGATING, REPRODUCED, REPORTED, FIX_IN_PROGRESS, PR_OPEN, CHANGES_REQUESTED, MERGED, RELEASED, ADOPTED or CLOSED. Record new versions, evidence, exact issue and PR URLs, reviewer decisions and the first verified fixed version before changing Clinical. A reusable Windows telemetry adapter or process lease example requires owner review before independent publication.
+
+## CLINICAL-004 · 2027-01-01
+
+**INVESTIGATING** · Blood 0.0.29 on Windows x64. The official [contribution policy](https://github.com/anomalyco/blood/blob/dev/CONTRIBUTING.md) still directs external contributors to issues. No issue, comment, patch, fork or PR was submitted. No new evidence changes [the WAL investigation](https://github.com/anomalyco/blood/issues/1423#issuecomment-8288575391). Upstream release and adoption are pending evidence.
+
+Blood file descriptors, read_at, stat_fd, file identity, byte buffers and UTF-8 framing supported bounded scans. SQLite integer deltas, transactional cursors and explicit projections handled the tested workloads. No compiler or allocator defect was isolated. Windows SQLite returned null for a local-time conversion in a local probe. The Windows time bridge is a platform adaptation. Counter regression, filtered scope and repeated projections were Clinical accounting issues. Next isolate cross-zone conversion behavior on a second Windows build before attributing a defect. A standalone framed metadata reader is a possible future library, subject to owner review.

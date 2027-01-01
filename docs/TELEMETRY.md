@@ -30,3 +30,7 @@ The monitor keeps one hour at most of process history, also bounded by the oldes
 ## Voluntary totals
 
 Use `clinical_report_usage` with an owned session, nonempty source and at least one cumulative value. Provide decimal strings. For example, `{"session":"demo-az-7","source":"client report","input":"1200","tokensOut":"340","cached":"500","reasoning":"90","cost":"0.04","currency":"USD"}`. A new report replaces the session snapshot. Omit unsupported values and send all known totals together. Token fields are nonnegative digit strings up to 15 characters. A reported cost requires a nonnegative decimal and a three-letter uppercase currency code. This is a syntax check only. The UI labels the source and timestamp. It never derives charges, plan balances or reset dates.
+
+## Usage events
+
+Changed legacy snapshots are also archived separately. The [usage ledger](USAGE-ACCOUNTING.md) only includes eligible event evidence. `clinical config usage 1` also allows explicit [imports](USAGE-HISTORY.md) and scoped MCP event ingestion.

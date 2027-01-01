@@ -19,7 +19,17 @@ Clinical is a local Windows application for developers running several AI coding
 
 [Watch the silent demo](docs/media/tour.webm) · [Night Shift](docs/media/night.png) · [Checkpoint inspector](docs/media/inspector.png) · [Artifact library](docs/media/artifacts.png)
 
-All public examples and screen captures use synthetic data. **0.3.0-alpha.1** is a Windows review build. The Wave C mark remains provisional. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
+All public examples and screen captures use synthetic data. **0.4.0-alpha.1** is a Windows review build. The Wave C mark remains provisional. Existing checkouts can [update the Git remote](docs/INSTALLATION.md#existing-git-checkouts) without moving any files.
+
+## Explore local AI usage
+
+![Usage in the synthetic workspace with a daily breakdown, hourly activity and project rankings](docs/media/usage.png)
+
+[Watch the silent walkthrough](docs/media/usage.webm) · [Night Shift calendar](docs/media/usage-calendar.png) · [Usage guide](docs/USAGE.md)
+
+Press **Alt+U** to inspect projects, operations, agents, models and individual usage events. Preview retained Claude Code, Codex and Gemini CLI metadata locally with **clinical usage import --preview**. Collection starts disabled. Stable IDs, dated links and cumulative deltas keep estimates, reported charges and uncertain attribution visible. Check [supported shapes](docs/USAGE-ADAPTERS.md), [privacy controls](docs/USAGE-PRIVACY.md) and [known limits](docs/USAGE-LIMITATIONS.md) before opting in.
+
+The [synthetic 10-million-event benchmark](docs/USAGE-PERFORMANCE.md) measured 13.45 ms at P95 for project totals and 30.86 ms for the current month. The monthly query missed its target.
 
 ## Try it privately
 
@@ -38,7 +48,7 @@ node scripts/demo.mjs
 Start-Process .\review\demo.html
 ```
 
-The offline demo has no connection to the local server. Reload to reset it. To compare Clinical 0.2 with this candidate, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the private dashboard and the gallery in separate tabs.
+The offline demo has no connection to the local server. Reload to reset it. For the earlier 0.2 and 0.3 comparisons, run `.\scripts\review.ps1` and open `review/index.html`. **REVIEW.bat** opens the isolated dashboard, Usage and its review gallery in separate tabs.
 
 ## Quick start with your own projects
 
