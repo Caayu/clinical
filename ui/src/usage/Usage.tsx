@@ -232,7 +232,7 @@ export function Usage() {
     [selected, select] = useState<Row>(),
     [expanded, expand] = useState(false),
     [hint, say] = useState(""),
-    [saved, save] = useState<Record<string, Filters>>(loadSaved);
+    [saved, save] = useState<Record<string, Filters>>(DEMO ? {} : loadSaved);
   const { data: d, loading, error } = useUsage(section, filters, version);
   const total: Row = d.total?.[0] || {},
     group = names[section],
@@ -847,9 +847,22 @@ export function Usage() {
                         <strong>Request size</strong>
                         <small>{f(total.requests)} requests</small>
                       </div>
-                      {["p50", "p90", "p95", "p99", "max"].map((k) => (
+                      {[
+                        "avg",
+                        "p50",
+                        "p90",
+                        "p95",
+                        "p99",
+                        "max",
+                        "activeMinutes",
+                        "tokensPerMinute",
+                      ].map((k) => (
                         <button key={k} onClick={() => go("Events")}>
-                          {k.toUpperCase()}
+                          {k === "activeMinutes"
+                            ? "Active minutes"
+                            : k === "tokensPerMinute"
+                              ? "Tokens / minute"
+                              : k.toUpperCase()}
                           <code>{f(d.distribution?.[k])}</code>
                         </button>
                       ))}
@@ -871,6 +884,23 @@ export function Usage() {
                 stream}
             </>
           )}
+          {d.checkpoints?.length > 0 && (
+            <section>
+              <div className="u-title">
+                <strong>Checkpoint boundaries</strong>
+                <small>Within this window · cumulative before / after</small>
+              </div>
+              {d.checkpoints.map((x: Row, i: number) => (
+                <div className="u-line" key={i}>
+                  <b>{dateTime(x.at)}</b>
+                  <span>{x.state}</span>
+                  <code>
+                    {f(x.before)} / {f(x.after)}
+                  </code>
+                </div>
+              ))}
+            </section>
+          )}
           {["Reconciliation", "Data sources"].includes(section) && notes}
           {section === "Data sources" && (
             <section className="u-sources">
@@ -887,6 +917,18 @@ export function Usage() {
                 <span>Last event · {dateTime(d.config?.latest)}</span>
                 <span>Invalid records · {f(d.config?.issues)}</span>
               </div>
+              {d.health?.map((x: Row) => (
+                <div className="u-line" key={x.adapter + x.profile}>
+                  <b>
+                    {x.adapter} · {x.profile}
+                  </b>
+                  <span>
+                    {x.records} accepted · {x.duplicates} duplicates ·{" "}
+                    {x.invalid} invalid · {x.partial} partial
+                  </span>
+                  <small>{dateTime(x.updated)}</small>
+                </div>
+              ))}
               {["claude", "codex", "gemini"].map((k, i) => (
                 <div className="u-line" key={k}>
                   <b>{["Claude Code", "Codex", "Gemini CLI"][i]}</b>

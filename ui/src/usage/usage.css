@@ -366,10 +366,9 @@
 }
 .u-rank > button {
   display: grid;
-  grid-template-columns: minmax(84px, 1.5fr) minmax(22px, 1fr) minmax(
-      42px,
-      auto
-    ) auto;
+  grid-template-columns:
+    minmax(84px, 1.5fr) minmax(22px, 1fr) minmax(42px, auto)
+    auto;
   align-items: center;
   min-height: 41px;
   gap: 12px;
@@ -639,25 +638,78 @@ dialog.u-dialog {
   vector-effect: non-scaling-stroke;
 }
 
-main:has(.usage){container-type:inline-size}
-@container (max-width:990px){
- .u-focus,.u-three{grid-template-columns:minmax(0,1fr)}
- .u-stats,.u-periods{grid-template-columns:repeat(3,minmax(0,1fr))}
- header .crumb,header .status,header .search kbd{display:none}
- header .search{width:auto;min-width:32px;font-size:0;gap:0;justify-content:center}
- header .search svg{width:16px}
+main:has(.usage) {
+  container-type: inline-size;
 }
-@container (max-width:585px){
- main header{gap:6px;padding-inline:8px}
- .u-stats,.u-periods{grid-template-columns:repeat(2,minmax(0,1fr))}
- .usage-clock{display:none}
- .u-axis span:nth-child(even){display:none}
- .u-title{padding-inline:10px}
- .u-bar{gap:4px}
+@container (max-width:990px) {
+  .u-focus,
+  .u-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .u-stats,
+  .u-periods {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  header .crumb,
+  header .status,
+  header .search kbd {
+    display: none;
+  }
+  header .search {
+    width: auto;
+    min-width: 32px;
+    font-size: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  header .search svg {
+    width: 16px;
+  }
+}
+@container (max-width:585px) {
+  main header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .u-stats,
+  .u-periods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usage-clock {
+    display: none;
+  }
+  .u-axis span:nth-child(even) {
+    display: none;
+  }
+  .u-title {
+    padding-inline: 10px;
+  }
+  .u-bar {
+    gap: 4px;
+  }
 }
 
-.usage .u-rank>button i {width:100%}
-.usage .u-scroll td:first-child,.usage .u-scroll th:first-child{min-width:168px}
-.usage .u-scroll table{min-width:1050px}
-.usage .u-scroll td:first-child button{white-space:normal;min-width:123px;justify-content:flex-start}
-@container(max-width:740px){.usage .u-tabs{flex-wrap:wrap;gap:0 15px}.u-tabs button{min-height:31px}}
+.usage .u-rank > button i {
+  width: 100%;
+}
+.usage .u-scroll td:first-child,
+.usage .u-scroll th:first-child {
+  min-width: 168px;
+}
+.usage .u-scroll table {
+  min-width: 1050px;
+}
+.usage .u-scroll td:first-child button {
+  white-space: normal;
+  min-width: 123px;
+  justify-content: flex-start;
+}
+@container (max-width:740px) {
+  .usage .u-tabs {
+    flex-wrap: wrap;
+    gap: 0 15px;
+  }
+  .u-tabs button {
+    min-height: 31px;
+  }
+}

@@ -172,7 +172,10 @@ function demoRows() {
         read,
         output,
         write,
-        tokens: location.hash.includes("partial") && id%3===0?null:input + output,
+        tokens:
+          location.hash.includes("partial") && id % 3 === 0
+            ? null
+            : input + output,
         native: input + output,
         reasoning: Math.floor(output * 0.2),
         estimate:
@@ -188,6 +191,7 @@ function demoRows() {
   return samples;
 }
 function synthetic(view: string, f: Filters): any {
+  if (view === "health" || view === "checkpoint") return [];
   if (view === "config")
     return {
       enabled: "1",
@@ -291,7 +295,7 @@ function synthetic(view: string, f: Filters): any {
       groups.set(name, a);
     }
     a.events++;
-    if(x.tokens!=null)a.known++;
+    if (x.tokens != null) a.known++;
     a.issues += +!!x.issue;
     a.s.add(x.info.session);
     a.a.add(x.info.agent);
@@ -353,7 +357,14 @@ export function useUsage(section: string, filters: Filters, version: number) {
         const f: Filters = { ...rest, ...range };
         const source: Row = {};
         const ask = async (key: string, view: string, args: Filters) => {
-          if (!s.aborted) source[key] = await read(view, args, s);
+          if (!s.aborted) {
+            try {
+              source[key] = await read(view, args, s);
+            } catch (e) {
+              if (view !== "distribution" && view !== "checkpoint") throw e;
+              source[key] = null;
+            }
+          }
         };
         const task: Promise<void>[] = [];
         const jobs: [string, string, Filters][] = [
@@ -395,7 +406,7 @@ export function useUsage(section: string, filters: Filters, version: number) {
           );
         } else if (section === "Data sources") {
           group("source");
-          jobs.push(["notes", "notes", {}]);
+          jobs.push(["notes", "notes", {}], ["health", "health", {}]);
         } else {
           for (const key of {
             Projects: ["project", "family", "repo", "worktree"],
@@ -409,6 +420,8 @@ export function useUsage(section: string, filters: Filters, version: number) {
             ["distribution", "distribution", f],
           );
         }
+        if (section === "Operations" && f.operation)
+          jobs.push(["checkpoints", "checkpoint", f]);
         if (f.from && f.to) {
           const from = +f.from,
             to = +f.to,
@@ -434,6 +447,8 @@ export function useUsage(section: string, filters: Filters, version: number) {
             })(),
           );
         await Promise.all(task);
+        if (!s.aborted && section === "Overview" && source.policy?.retry)
+          source.total[0].retries = (await read("retries", f, s)).retries;
         if (!s.aborted) {
           set(source);
           fail("");
